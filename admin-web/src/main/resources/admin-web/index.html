@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{{pluralTitle}} | Hotel Staff</title>
+    <link rel="stylesheet" href="/styles.css">
+    <script src="/filter.js" defer></script>
+</head>
+<body>
+    <header class="topbar"><div class="shell brand"><span class="mark" aria-hidden="true">HS</span> Hotel Staff</div></header>
+    <main class="shell">
+        <header class="heading">
+            <h1>{{pluralTitle}}</h1>
+        </header>
+        <p class="notice success" role="status" {{noticeHidden}}>{{notice}}</p>
+        <p class="notice error" role="alert" {{errorHidden}}>{{error}}</p>
+        <dl class="summary">
+            <div><dt>Total {{plural}}</dt><dd>{{total}}</dd></div>
+            <div><dt>Active</dt><dd>{{active}}</dd></div>
+            <div><dt>Inactive</dt><dd>{{inactive}}</dd></div>
+        </dl>
+        <section class="panel" aria-labelledby="register-title">
+            <h2 id="register-title">Register {{singular}}</h2>
+            <form class="register" method="post" action="/{{plural}}/register">
+                <input type="hidden" name="formToken" value="{{formToken}}">
+                <label for="record-id">{{title}} ID
+                    <input id="record-id" name="id" placeholder="{{exampleId}}" value="{{draftId}}" required>
+                </label>
+                <label for="record-name">{{nameLabel}}
+                    <input id="record-name" name="name" placeholder="{{exampleName}}" value="{{draftName}}" required>
+                </label>
+                <button type="submit">Register {{singular}}</button>
+            </form>
+        </section>
+        <section class="panel directory" aria-labelledby="directory-title">
+            <div class="directory-heading">
+                <h2 id="directory-title">{{title}} directory</h2>
+                <label id="filter-control" for="directory-filter" hidden>Find {{withArticle}}
+                    <input id="directory-filter" type="search" placeholder="Search name or ID" autocomplete="off">
+                </label>
+            </div>
+            <div class="table-scroll" tabindex="0" role="region" aria-label="{{title}} directory table">
+                <table>
+                    <thead>
+                        <tr><th scope="col">{{title}}</th><th scope="col">Status</th><th scope="col">Registered (UTC)</th><th scope="col">Deactivated (UTC)</th><th scope="col">Action</th></tr>
+                    </thead>
+                    <tbody id="directory-rows">{{rows}}</tbody>
+                </table>
+            </div>
+            <p class="empty" {{emptyHidden}}>No {{plural}} to display.</p>
+            <p id="no-matches" class="empty" role="status" hidden>No {{plural}} match the search.</p>
+        </section>
+    </main>
+</body>
+</html>

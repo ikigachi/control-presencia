@@ -14,14 +14,9 @@
 
     <dependencies>
         <dependency>
-            <groupId>com.google.code.gson</groupId>
-            <artifactId>gson</artifactId>
-            <version>2.15.0</version>
-        </dependency>
-        <dependency>
-            <groupId>org.junit.jupiter</groupId>
-            <artifactId>junit-jupiter</artifactId>
-            <scope>test</scope>
+            <groupId>software.ulpgc.attendance</groupId>
+            <artifactId>admin-web</artifactId>
+            <version>${project.version}</version>
         </dependency>
     </dependencies>
 

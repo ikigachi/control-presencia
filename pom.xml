@@ -14,6 +14,7 @@
         <module>tracking-service</module>
         <module>employee-service</module>
         <module>building-service</module>
+        <module>admin-web</module>
         <module>employee-admin</module>
         <module>building-admin</module>
         <module>storer</module>

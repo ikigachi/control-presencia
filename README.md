@@ -8,9 +8,9 @@ reception shifts, including overnight work.
 
 The Maven modules share an event model and preserve the existing text-file
 storage. The tracking module can simulate a punch from the command line and
-print its JSON message. The employee API, its web administration app and the
-building API are available locally. Building administration, attendance
-interfaces and broker integration are pending.
+print its JSON message. The employee and building APIs and their web
+administration apps are available locally. The attendance interfaces and
+broker integration are pending.
 
 | Module | Current contents | Intended responsibility |
 | --- | --- | --- |
@@ -19,12 +19,13 @@ interfaces and broker integration are pending.
 | `employee-service` | Local HTTP API for employee registration, lookup, listing and deactivation. | Employee administration API. |
 | `building-service` | Local HTTP API for building registration, lookup, listing and deactivation. | Building administration API. |
 | `employee-admin` | Web page for listing, registering and deactivating employees through a Java server. | Protected employee administration application. |
-| `building-admin` | Maven module declaration. | Protected building administration application. |
+| `building-admin` | Web page for listing, registering and deactivating buildings through a Java server. | Protected building administration application. |
+| `admin-web` | Shared HTTP server, API client and web resources for the two administration apps. | Library used by both apps. |
 | `storer` | Storage port and migrated text-file adapters. | Consume tracking messages and persist events. |
 
 `tracking-service` and `storer` both depend on `attendance-core`; neither depends
-on the other. The employee admin app communicates with the service through
-its HTTP API and does not depend on its implementation.
+on the other. Each administration app communicates with its own service
+through HTTP. Both apps use the `admin-web` library.
 
 ## Build and verification
 
@@ -187,7 +188,7 @@ Start the employee service first. Then open a second PowerShell window in the
 repository root and run:
 
 ```powershell
-mvn -pl employee-admin package
+mvn -pl employee-admin -am package
 $env:ATTENDANCE_ADMIN_TOKEN = Read-Host -MaskInput 'Same token used by employee-service'
 $env:ATTENDANCE_ADMIN_WEB_PASSWORD = Read-Host -MaskInput 'Password for the web user admin'
 java -jar employee-admin/target/employee-admin-1.0-SNAPSHOT-app.jar http://127.0.0.1:8081 8082
@@ -206,27 +207,6 @@ The page lists active and inactive employees and their registration and
 deactivation dates. Fill in **Employee ID** and **Full name** to register an
 employee. Use **Deactivate** on an active row to deactivate it while keeping
 its record. The search field filters the rows currently displayed.
-
-`EmployeeAdminConfiguration` reads the launch arguments and environment
-variables; `Main` wires the components and manages startup and shutdown.
-`EmployeeAdminServer` manages the local HTTP server, authentication and a pool
-of four request workers, which it shuts down when closed. A slow API request
-does not hold up all other requests while another worker is available.
-`EmployeeAdminHandler` routes HTTP requests and sends responses;
-`EmployeeForm` decodes and bounds form input. `EmployeeAdminController`
-coordinates listing, registration and deactivation through `EmployeeClient`,
-including form validation, errors and redirects. `HttpEmployeeClient`
-implements that port using the employee API.
-`EmployeeAdminResources` loads the static resources once at startup;
-`EmployeeAdminPage` renders the HTML templates and escapes employee data.
-If registration fails, the submitted ID and name stay in the form so
-they can be corrected. A duplicate registration keeps its conflict status,
-and an unavailable directory is shown without zero counts.
-JavaScript only filters displayed rows; the forms and server operations work
-with JavaScript disabled. Tests cover form submission, authentication, rejected
-form tokens, escaping, invalid API responses and independent requests during
-a slow directory lookup. Controller tests use a substitute `EmployeeClient`
-without HTTP to verify failure messages, retained input and interruption.
 
 ## Run the building service
 
@@ -274,6 +254,42 @@ Verify the module with `mvn -pl building-service -am test`. The tests cover
 registration, lookup, deactivation, reopening the data file, rejected
 requests and storage failures.
 
+## Run building administration
+
+Start `building-service` first. Then open a second PowerShell window in
+the repository root:
+
+```powershell
+mvn -pl building-admin -am package
+$env:ATTENDANCE_ADMIN_TOKEN = Read-Host -MaskInput 'Same token used by building-service'
+$env:ATTENDANCE_ADMIN_WEB_PASSWORD = Read-Host -MaskInput 'Password for the web user admin'
+java -jar building-admin/target/building-admin-1.0-SNAPSHOT-app.jar http://127.0.0.1:8083 8084
+```
+
+In IntelliJ IDEA, run
+`software.ulpgc.attendance.buildingadmin.infrastructure.Main` in
+`building-admin`. Set `http://127.0.0.1:8083 8084` as **Program arguments**
+and set both variables in **Environment variables**.
+
+Open `http://127.0.0.1:8084/` and sign in as `admin` with the configured web
+password. Register a physical property with its building ID and name. The
+directory shows active and inactive buildings and supports filtering by name
+or ID. Deactivating a building keeps its record in the directory.
+
+## Shared administration code
+
+Each app has its own `Main`, which selects the directory and starts
+`AdminApplication`. `AdminServer` handles local web authentication and
+request workers. `AdminHandler` routes requests, `AdminForm` decodes forms,
+and `AdminController` coordinates operations through `DirectoryClient`.
+`HttpDirectoryClient` implements that port and sends the API token from Java.
+`AdminPage` renders and escapes the HTML. JavaScript filters displayed rows.
+
+The forms work with JavaScript disabled. Failed registrations retain their
+fields for correction, and API errors appear on the page. Run the shared tests
+with `mvn -pl admin-web test` to verify both directories, authentication,
+rejected form tokens, invalid API responses and escaped user input.
+
 ## Existing text storage
 
 `FileEventStore` has moved to `storer`. `EventStore.save(event)` formats and
@@ -314,8 +330,8 @@ migrated explicitly; changing the extension alone does not convert the data.
 
 Service URLs, broker credentials, building identity and runtime storage settings
 will be loaded from external JSON/YAML configuration. Real credentials and runtime
-datalake files must not be committed. ActiveMQ, the attendance API, building
-administration, Docker and Nginx routing are pending. Tracking still uses
+datalake files must not be committed. ActiveMQ, the attendance API,
+Docker and Nginx routing are pending. Tracking still uses
 its configured building ID directly. Validation through the building API
 is a separate integration step.
 
