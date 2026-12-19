@@ -1,7 +1,8 @@
 package software.ulpgc.attendance.storer.infrastructure.adapters.output;
 
 import com.google.gson.JsonParseException;
-import software.ulpgc.attendance.storer.infrastructure.adapters.output.StoredPunchJson.StoredPunch;
+import software.ulpgc.attendance.storer.infrastructure.json.PunchJson;
+import software.ulpgc.attendance.storer.infrastructure.json.PunchJson.StoredPunch;
 
 import java.io.IOException;
 import java.nio.ByteBuffer;
@@ -46,7 +47,7 @@ final class JsonlPunchFile {
         try {
             String json = StandardCharsets.UTF_8.newDecoder()
                     .decode(ByteBuffer.wrap(bytes, start, end - start)).toString();
-            return StoredPunchJson.decode(json);
+            return PunchJson.decodeStored(json);
         } catch (CharacterCodingException | JsonParseException | IllegalArgumentException
                  | ArithmeticException | DateTimeException e) {
             throw new IOException("Invalid punch in " + file + " at line " + line, e);

@@ -9,7 +9,8 @@ reception shifts, including overnight work.
 The Maven modules share an event model. Tracking validates simulated punches
 through the employee and building APIs, then prints JSON or sends it to
 ActiveMQ. Both APIs and their web administration apps are available locally.
-The attendance interfaces and broker consumer are pending.
+The storer consumes queued punches and writes them to the JSONL data lake.
+The attendance interfaces are pending.
 
 | Module | Current contents | Intended responsibility |
 | --- | --- | --- |
@@ -20,7 +21,7 @@ The attendance interfaces and broker consumer are pending.
 | `employee-admin` | Web page for listing, registering and deactivating employees through a Java server. | Protected employee administration application. |
 | `building-admin` | Web page for listing, registering and deactivating buildings through a Java server. | Protected building administration application. |
 | `admin-web` | Shared HTTP server, API client and web resources for the two administration apps. | Library used by both apps. |
-| `storer` | Daily JSONL punch storage and the legacy text-log adapter. | Consume tracking messages and persist events. |
+| `storer` | ActiveMQ consumer, daily JSONL punch storage and the legacy text-log adapter. | Consume tracking messages and persist events. |
 
 `tracking-service` and `storer` both depend on `attendance-core`; neither depends
 on the other. Each administration app communicates with its own service
@@ -420,9 +421,37 @@ fails, reopen the store before attempting another save. On reopen, it preserves
 an unterminated tail in a neighboring `.partial` file before truncating it.
 A malformed complete line stops recovery and reports its file and line.
 
-The JSONL adapter is exercised with local file fixtures. The ActiveMQ consumer
-is the next integration step. Existing semicolon-separated logs stay in their
-original format.
+### Run the storer
+
+Start the local broker and set `ACTIVEMQ_CONNECTION_USER` and
+`ACTIVEMQ_CONNECTION_PASSWORD` in the Java run environment to the connection
+values from `.env`. From the repository root, build and start the consumer.
+
+```powershell
+mvn -pl storer -am package
+java -jar storer/target/storer-1.0-SNAPSHOT-app.jar storer/configuration.example.json
+```
+
+In IntelliJ, run `software.ulpgc.attendance.storer.infrastructure.Main` with
+the `storer` module, the repository root as the working directory and
+`storer/configuration.example.json` as the program argument. Use Ctrl+C to stop.
+
+Copy the example to `storer/configuration.local.json` to change `brokerUrl`,
+`queue` or `dataLakeRoot`. Set the same queue in tracking and storer. The
+data lake root is relative to the working directory unless an absolute path
+is supplied. Start a single storer for that directory.
+
+The consumer commits its ActiveMQ session after the append succeeds. If the
+connection closes after the append and before the commit, the next delivery
+with the same event ID and payload is recognized as already saved.
+
+- If storage fails, the consumer rolls back and reopens the data lake on the
+  next attempt. The client allows three redeliveries with a one-second delay.
+  ActiveMQ can route an exhausted persistent message to `ActiveMQ.DLQ`.
+- If a message has an invalid body, an unsupported message type or a conflicting
+  event ID, the consumer forwards it to `<queue>.rejected` and removes the
+  intake message in one broker transaction. The original body stays available
+  for inspection. See [ActiveMQ redelivery and dead-letter handling](https://activemq.apache.org/components/classic/documentation/message-redelivery-and-dlq-handling).
 
 ## Planned system architecture
 
@@ -435,8 +464,8 @@ building-admin -> building-service API
 Service URLs, broker credentials, building identity and runtime storage settings
 will be loaded from external JSON/YAML configuration. Real credentials and runtime
 datalake files must not be committed. ActiveMQ runs independently through Docker
-Compose. The tracking publisher can send validated punches to its configured
-queue. Broker consumption, the attendance API and Nginx routing remain pending.
+Compose. Tracking publishes validated punches to the queue and the storer
+archives them. The attendance API and Nginx routing remain pending.
 
 ## Remaining delivery requirements
 

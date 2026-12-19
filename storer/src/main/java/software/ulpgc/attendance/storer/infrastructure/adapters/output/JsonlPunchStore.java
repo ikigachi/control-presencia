@@ -5,6 +5,7 @@ import software.ulpgc.attendance.application.domain.model.TrackingEvent;
 import software.ulpgc.attendance.application.domain.model.TrackingType;
 import software.ulpgc.attendance.storer.application.ports.output.CapturedPunchStore;
 import software.ulpgc.attendance.storer.infrastructure.adapters.output.JsonlPunchFile.Contents;
+import software.ulpgc.attendance.storer.infrastructure.json.PunchJson;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -55,7 +56,7 @@ public final class JsonlPunchStore implements CapturedPunchStore {
         }
         Path file = dailyFile(punch.event());
         long sequence = lastSequence + 1;
-        String json = StoredPunchJson.encode(punch, sequence);
+        String json = PunchJson.encodeStored(punch, sequence);
         try {
             JsonlPunchFile.append(file, json);
         } catch (IOException e) {
