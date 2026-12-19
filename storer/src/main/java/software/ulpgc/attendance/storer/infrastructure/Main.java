@@ -4,9 +4,11 @@ import jakarta.jms.JMSException;
 import jakarta.jms.JMSSecurityException;
 import org.apache.activemq.ActiveMQConnectionFactory;
 import software.ulpgc.attendance.storer.infrastructure.adapters.input.ActiveMqPunchConsumer;
+import software.ulpgc.attendance.storer.infrastructure.adapters.output.JsonlPunchReader;
 import software.ulpgc.attendance.storer.infrastructure.adapters.output.JsonlPunchStore;
 import software.ulpgc.attendance.storer.infrastructure.adapters.output.RecoveringPunchStore;
 import software.ulpgc.attendance.storer.infrastructure.configuration.StorerConfiguration;
+import software.ulpgc.attendance.storer.infrastructure.json.PunchJson;
 
 import java.io.IOException;
 import java.nio.file.Path;
@@ -18,8 +20,14 @@ public final class Main {
     private static final int TIMEOUT_MILLIS = 5000;
 
     public static void main(String[] args) {
+        if (args.length == 2 && "--read".equals(args[0])) {
+            int status = printArchive(args[1]);
+            if (status != 0)
+                System.exit(status);
+            return;
+        }
         if (args.length != 1) {
-            System.err.println("Usage: Main <configuration.json>");
+            System.err.println("Usage: Main <configuration.json> or Main --read <data-lake-path>");
             System.exit(1);
         }
         var running = new AtomicBoolean(true);
@@ -46,6 +54,17 @@ public final class Main {
         }
         if (status != 0)
             System.exit(status);
+    }
+
+    private static int printArchive(String directory) {
+        try {
+            for (var record : new JsonlPunchReader(Path.of(directory)).readAll())
+                System.out.println(PunchJson.encodeStored(record.punch(), record.sequence()));
+            return System.out.checkError() ? 1 : 0;
+        } catch (IOException | IllegalArgumentException e) {
+            System.err.println("Could not read the data lake: " + e.getMessage());
+            return 1;
+        }
     }
 
     private static ActiveMQConnectionFactory connections(StorerConfiguration configuration) {

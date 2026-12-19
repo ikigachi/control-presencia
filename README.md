@@ -421,6 +421,20 @@ fails, reopen the store before attempting another save. On reopen, it preserves
 an unterminated tail in a neighboring `.partial` file before truncating it.
 A malformed complete line stops recovery and reports its file and line.
 
+### Read archived punches
+
+After building the storer, read an existing data lake by passing its root.
+
+```powershell
+java -jar storer/target/storer-1.0-SNAPSHOT-app.jar --read datalake
+```
+
+The command merges entries and exits in `storedSequence` order and prints
+the complete records as JSONL. It runs without a broker connection. Reading
+leaves files intact, skips an unterminated final fragment and leaves its repair
+to the writer. Corrupt complete records produce a file and line error. If a
+scan observes a sequence gap while files are changing, repeat the read.
+
 ### Run the storer
 
 Start the local broker and set `ACTIVEMQ_CONNECTION_USER` and

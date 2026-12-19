@@ -1,8 +1,8 @@
 package software.ulpgc.attendance.storer.infrastructure.adapters.output;
 
 import com.google.gson.JsonParseException;
+import software.ulpgc.attendance.storer.application.domain.model.ArchivedPunch;
 import software.ulpgc.attendance.storer.infrastructure.json.PunchJson;
-import software.ulpgc.attendance.storer.infrastructure.json.PunchJson.StoredPunch;
 
 import java.io.IOException;
 import java.nio.ByteBuffer;
@@ -32,7 +32,7 @@ final class JsonlPunchFile {
 
     static Contents read(Path file) throws IOException {
         byte[] bytes = Files.readAllBytes(file);
-        List<StoredPunch> records = new ArrayList<>();
+        List<ArchivedPunch> records = new ArrayList<>();
         int startOfLine = 0;
         for (int end = 0; end < bytes.length; end++) {
             if (bytes[end] == '\n') {
@@ -40,10 +40,10 @@ final class JsonlPunchFile {
                 startOfLine = end + 1;
             }
         }
-        return new Contents(records, startOfLine, Arrays.copyOfRange(bytes, startOfLine, bytes.length));
+        return new Contents(records, new Tail(startOfLine, Arrays.copyOfRange(bytes, startOfLine, bytes.length)));
     }
 
-    private static StoredPunch decode(Path file, int line, byte[] bytes, int start, int end) throws IOException {
+    private static ArchivedPunch decode(Path file, int line, byte[] bytes, int start, int end) throws IOException {
         try {
             String json = StandardCharsets.UTF_8.newDecoder()
                     .decode(ByteBuffer.wrap(bytes, start, end - start)).toString();
@@ -54,13 +54,13 @@ final class JsonlPunchFile {
         }
     }
 
-    static void preserveAndTruncateTail(Path file, Contents contents) throws IOException {
+    static void preserveAndTruncateTail(Path file, Tail tail) throws IOException {
         Path fragment = Files.createTempFile(file.getParent(), file.getFileName() + "-", ".partial");
         try (FileChannel channel = FileChannel.open(fragment, WRITE)) {
-            writeAndForce(channel, ByteBuffer.wrap(contents.tail()));
+            writeAndForce(channel, ByteBuffer.wrap(tail.bytes()));
         }
         try (FileChannel channel = FileChannel.open(file, WRITE)) {
-            channel.truncate(contents.completeLength());
+            channel.truncate(tail.start());
             channel.force(true);
         }
     }
@@ -71,6 +71,9 @@ final class JsonlPunchFile {
         channel.force(true);
     }
 
-    record Contents(List<StoredPunch> records, int completeLength, byte[] tail) {
+    record Contents(List<ArchivedPunch> records, Tail tail) {
+    }
+
+    record Tail(int start, byte[] bytes) {
     }
 }

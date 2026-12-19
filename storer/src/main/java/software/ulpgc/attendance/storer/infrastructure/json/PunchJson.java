@@ -9,9 +9,10 @@ import com.google.gson.Strictness;
 import software.ulpgc.attendance.application.domain.model.CapturedPunch;
 import software.ulpgc.attendance.application.domain.model.TrackingEvent;
 import software.ulpgc.attendance.application.domain.model.TrackingType;
+import software.ulpgc.attendance.storer.application.domain.model.ArchivedPunch;
 
-import java.time.Instant;
 import java.time.DateTimeException;
+import java.time.Instant;
 import java.util.UUID;
 
 public final class PunchJson {
@@ -24,9 +25,9 @@ public final class PunchJson {
                 event.employee(), event.building(), type, sequence));
     }
 
-    public static StoredPunch decodeStored(String line) {
+    public static ArchivedPunch decodeStored(String line) {
         JsonObject json = object(line);
-        return new StoredPunch(decodePunch(json), readSequence(json));
+        return new ArchivedPunch(decodePunch(json), readSequence(json));
     }
 
     public static CapturedPunch decodeMessage(String body) {
@@ -59,10 +60,7 @@ public final class PunchJson {
         JsonElement value = json.get("storedSequence");
         if (value == null || !value.isJsonPrimitive() || !value.getAsJsonPrimitive().isNumber())
             throw new IllegalArgumentException("Expected a numeric storedSequence");
-        long sequence = value.getAsBigDecimal().longValueExact();
-        if (sequence < 1)
-            throw new IllegalArgumentException("Stored sequence must be positive");
-        return sequence;
+        return value.getAsBigDecimal().longValueExact();
     }
 
     private static String text(JsonObject json, String field) {
@@ -70,9 +68,6 @@ public final class PunchJson {
         if (value == null || !value.isJsonPrimitive() || !value.getAsJsonPrimitive().isString())
             throw new IllegalArgumentException("Expected a string in " + field);
         return value.getAsString();
-    }
-
-    public record StoredPunch(CapturedPunch punch, long sequence) {
     }
 
     private record Row(UUID eventId, String source, String ts, String employee, String building, String type,
