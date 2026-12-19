@@ -20,6 +20,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -43,22 +44,32 @@ class TrackingSimulationTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"in", "out"})
-    void printsAJsonEventUsingTheConfiguredBuilding(String type) throws IOException {
+    void identifiesEachCaptureAndPrintsItsConfiguredSource(String type) throws IOException {
         HttpServer employeeService = startApi(EMPLOYEE_PATH, EMPLOYEE_TOKEN, 200, ACTIVE_EMPLOYEE, new AtomicInteger());
         try {
             HttpServer buildingService = startApi(BUILDING_PATH, BUILDING_TOKEN, 200, ACTIVE_BUILDING, new AtomicInteger());
             try {
-                int status = run(writeConfiguration(configuration(url(employeeService), url(buildingService))),
-                        "employee-001;" + type);
+                Path settings = writeConfiguration(configuration(url(employeeService), url(buildingService)));
+                String input = "employee-001;" + type;
+                int status = run(settings, input);
 
                 assertEquals(0, status, errors.toString(StandardCharsets.UTF_8));
                 assertEquals("", errors.toString(StandardCharsets.UTF_8));
                 JsonObject event = JsonParser.parseString(output.toString(StandardCharsets.UTF_8)).getAsJsonObject();
-                assertEquals(4, event.size());
+                assertEquals(6, event.size());
+                UUID eventId = UUID.fromString(event.get("eventId").getAsString());
+                assertEquals(4, eventId.version());
+                assertEquals("lobby-west", event.get("source").getAsString());
                 assertEquals("2026-11-07T09:00:00Z", event.get("ts").getAsString());
                 assertEquals("employee-001", event.get("employee").getAsString());
                 assertEquals("hotel-west", event.get("building").getAsString());
                 assertEquals(type, event.get("type").getAsString());
+
+                output.reset();
+                assertEquals(0, run(settings, input), errors.toString(StandardCharsets.UTF_8));
+                JsonObject secondEvent = JsonParser.parseString(output.toString(StandardCharsets.UTF_8)).getAsJsonObject();
+                assertNotEquals(event.remove("eventId"), secondEvent.remove("eventId"));
+                assertEquals(event, secondEvent);
             } finally {
                 buildingService.stop(0);
             }
@@ -69,13 +80,36 @@ class TrackingSimulationTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"{}", "{\"building\":17}", "{\"building\":\"hotel-west\"}", "{building:\"hotel-001\"}",
-            "{\"building\":\" \",\"employeeServiceUrl\":\"http://localhost\",\"buildingServiceUrl\":\"http://localhost\"}",
-            "{\"building\":\"hotel-west\",\"employeeServiceUrl\":\"ftp://localhost\",\"buildingServiceUrl\":\"http://localhost\"}",
-            "{\"building\":\"hotel-west\",\"employeeServiceUrl\":\"http://localhost\",\"buildingServiceUrl\":\"http://localhost/?a=b\"}"})
+            "{\"building\":\" \",\"source\":\"lobby-west\",\"employeeServiceUrl\":\"http://localhost\",\"buildingServiceUrl\":\"http://localhost\"}",
+            "{\"building\":\"hotel-west\",\"source\":\"lobby-west\",\"employeeServiceUrl\":\"ftp://localhost\",\"buildingServiceUrl\":\"http://localhost\"}",
+            "{\"building\":\"hotel-west\",\"source\":\"lobby-west\",\"employeeServiceUrl\":\"http://localhost\",\"buildingServiceUrl\":\"http://localhost/?a=b\"}"})
     void rejectsInvalidConfigurationWithoutPrintingAnEvent(String configuration) throws IOException {
         assertEquals(1, run(writeConfiguration(configuration), "employee-001;in"));
         assertEquals(0, output.size());
         assertTrue(errors.toString(StandardCharsets.UTF_8).startsWith("Tracking simulation failed:"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"null", "17", "\"\"", "\" \""})
+    void rejectsAnInvalidSourceWithoutPrintingAnEvent(String source) throws IOException {
+        JsonObject settings = JsonParser.parseString(configuration("http://localhost:8081", "http://localhost:8083"))
+                .getAsJsonObject();
+        settings.add("source", JsonParser.parseString(source));
+        assertEquals(1, run(writeConfiguration(settings.toString()), "employee-001;in"));
+        assertEquals(0, output.size());
+        String error = errors.toString(StandardCharsets.UTF_8);
+        assertTrue(error.contains("source"), error);
+    }
+
+    @Test
+    void requiresAnExplicitSourceInTheConfiguration() throws IOException {
+        JsonObject settings = JsonParser.parseString(configuration("http://localhost:8081", "http://localhost:8083"))
+                .getAsJsonObject();
+        settings.remove("source");
+        assertEquals(1, run(writeConfiguration(settings.toString()), "employee-001;in"));
+        assertEquals(0, output.size());
+        String error = errors.toString(StandardCharsets.UTF_8);
+        assertTrue(error.contains("'source'"), error);
     }
 
     @ParameterizedTest
@@ -160,6 +194,7 @@ class TrackingSimulationTest {
         return """
                 {
                   "building": "hotel-west",
+                  "source": "lobby-west",
                   "employeeServiceUrl": "%s",
                   "buildingServiceUrl": "%s"
                 }

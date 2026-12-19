@@ -82,10 +82,11 @@ $trackingClasspath = "tracking-service/target/classes;attendance-core/target/cla
 java -cp $trackingClasspath software.ulpgc.attendance.tracking.infrastructure.Main tracking-service/configuration.example.json 'employee-001;in'
 ```
 
-The example JSON defines `building`, `employeeServiceUrl` and
+The example JSON defines `building`, `source`, `employeeServiceUrl` and
 `buildingServiceUrl`. Copy it to `tracking-service/configuration.local.json`
-to use a different building or service address, then pass the new path.
-Use the IDs shown in the administration panels.
+to use a different building, device or service address, then pass the new path.
+Use the building and employee IDs shown in the administration panels. For an
+existing configuration, add a nonblank `source` such as `lobby-01`.
 
 The output for a valid punch is one JSON line with the current timestamp.
 Unknown or inactive records, invalid input and API failures produce a message
@@ -112,7 +113,7 @@ RegisterPresenceUseCase.execute()
     -> TrackingEventParser.parse(input)
     -> RegistrationLookup.findStatus(employeeId)
     -> RegistrationLookup.findStatus(buildingId)
-    -> EventPublisher.publish(event)
+    -> EventPublisher.publish(punch)
 ```
 
 `HttpRegistrationLookup` implements the lookup port for each API. It reads
@@ -125,26 +126,30 @@ rules remain pending.
 
 ```java
 public record TrackingEvent(Instant ts, String employee, String building, TrackingType type)
+public record CapturedPunch(UUID eventId, String source, TrackingEvent event)
 ```
 
 - `ts`: event instant, independent of the workstation timezone.
 - `employee`: employee identifier, not a complete employee object.
 - `building`: building identifier, replacing the earlier `Place` reference.
 - `type`: `ENTRY` or `EXIT` in the Java domain.
+- `eventId`: UUID assigned once when the simulated device captures a punch.
+- `source`: configured identifier of the device at the building.
 
-Constructors reject missing timestamps/types and null, empty or blank identifiers.
+Constructors reject missing event data and null, empty or blank text identifiers.
 Employee and building records also require a nonblank name. These checks do not
 prove that an identifier exists in a master service.
 
 The console publisher maps `ENTRY` to `in` and `EXIT` to `out`. Example output:
 
 ```json
-{"ts":"2026-11-05T09:00:00Z","employee":"employee-001","building":"hotel-001","type":"in"}
+{"eventId":"4ca59dc6-7c76-488d-b1ef-a3424ba75eb5","source":"lobby-01","ts":"2026-11-05T09:00:00Z","employee":"employee-001","building":"hotel-001","type":"in"}
 ```
 
-Gson handles JSON in the infrastructure layer. The console output uses the target
-message fields; the broker adapter, event identity, source metadata and delivery
-semantics remain pending.
+Gson handles JSON in the infrastructure layer. The publisher receives the
+captured punch with its ID and timestamp already assigned. Each new command-line
+invocation captures a new punch and creates a new UUID. Broker publishing
+and retry handling remain pending.
 
 ## Run the employee service
 

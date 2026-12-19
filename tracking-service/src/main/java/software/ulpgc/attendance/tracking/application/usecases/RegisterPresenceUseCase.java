@@ -1,5 +1,6 @@
 package software.ulpgc.attendance.tracking.application.usecases;
 
+import software.ulpgc.attendance.application.domain.model.CapturedPunch;
 import software.ulpgc.attendance.application.domain.model.TrackingEvent;
 import software.ulpgc.attendance.tracking.application.ports.input.DeviceReader;
 import software.ulpgc.attendance.tracking.application.ports.input.TrackingEventParser;
@@ -27,10 +28,11 @@ public class RegisterPresenceUseCase {
 
     public void execute() throws IOException, InterruptedException {
         String input = reader.read();
-        TrackingEvent event = Objects.requireNonNull(parser.parse(input), "Parsed event is required");
+        CapturedPunch punch = Objects.requireNonNull(parser.parse(input), "Parsed punch is required");
+        TrackingEvent event = punch.event();
         requireActive(employees.findStatus(event.employee()), "Employee", event.employee());
         requireActive(buildings.findStatus(event.building()), "Building", event.building());
-        publisher.publish(event);
+        publisher.publish(punch);
     }
 
     private static void requireActive(RegistrationLookup.Status status, String label, String id) {

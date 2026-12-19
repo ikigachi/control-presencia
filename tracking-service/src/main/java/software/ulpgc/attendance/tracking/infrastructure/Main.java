@@ -39,7 +39,8 @@ public class Main {
                 var buildings = new HttpRegistrationLookup(http, Directory.BUILDINGS, configuration.buildingServiceUrl(),
                         environment.apply(Directory.BUILDINGS.tokenVariable()));
                 DeviceReader simulatedDevice = () -> args[1];
-                new RegisterPresenceUseCase(simulatedDevice, new SimulatedTrackingEventParser(configuration.building(), clock),
+                var parser = new SimulatedTrackingEventParser(configuration.building(), configuration.source(), clock);
+                new RegisterPresenceUseCase(simulatedDevice, parser,
                         employees, buildings, new ConsoleEventPublisher(output)).execute();
             }
             return 0;

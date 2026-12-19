@@ -1,7 +1,7 @@
 package software.ulpgc.attendance.tracking.application.ports.input;
 
-import software.ulpgc.attendance.application.domain.model.TrackingEvent;
+import software.ulpgc.attendance.application.domain.model.CapturedPunch;
 
 public interface TrackingEventParser {
-    TrackingEvent parse(String input);
+    CapturedPunch parse(String input);
 }

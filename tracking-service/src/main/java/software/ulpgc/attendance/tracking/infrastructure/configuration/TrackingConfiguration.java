@@ -13,12 +13,14 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
-public record TrackingConfiguration(String building, URI employeeServiceUrl, URI buildingServiceUrl) {
+public record TrackingConfiguration(String building, String source, URI employeeServiceUrl, URI buildingServiceUrl) {
     private static final Gson JSON = new GsonBuilder().setStrictness(Strictness.STRICT).create();
 
     public TrackingConfiguration {
         if (building == null || building.isBlank())
             throw new IllegalArgumentException("Configuration requires a nonblank building identifier");
+        if (source == null || source.isBlank())
+            throw new IllegalArgumentException("Configuration requires a nonblank device source");
         requireServiceUrl(employeeServiceUrl, "employeeServiceUrl");
         requireServiceUrl(buildingServiceUrl, "buildingServiceUrl");
     }
@@ -27,7 +29,7 @@ public record TrackingConfiguration(String building, URI employeeServiceUrl, URI
         String contents = Files.readString(path, StandardCharsets.UTF_8);
         try {
             JsonObject settings = JSON.fromJson(contents, JsonObject.class);
-            return new TrackingConfiguration(text(settings, "building"),
+            return new TrackingConfiguration(text(settings, "building"), text(settings, "source"),
                     readUrl(settings, "employeeServiceUrl"), readUrl(settings, "buildingServiceUrl"));
         } catch (JsonParseException e) {
             throw new IllegalArgumentException("Invalid tracking configuration JSON", e);

@@ -1,9 +1,9 @@
 package software.ulpgc.attendance.tracking.application.ports.output;
 
-import software.ulpgc.attendance.application.domain.model.TrackingEvent;
+import software.ulpgc.attendance.application.domain.model.CapturedPunch;
 
 import java.io.IOException;
 
 public interface EventPublisher {
-    void publish(TrackingEvent event) throws IOException;
+    void publish(CapturedPunch punch) throws IOException;
 }
