@@ -6,11 +6,10 @@ reception shifts, including overnight work.
 
 ## Current implementation
 
-The Maven modules share an event model and preserve the existing text-file
-storage. The tracking module can validate a simulated punch through the
-employee and building APIs and print its JSON message. Both APIs and their web
-administration apps are available locally. Tracking can also send validated
-punches to ActiveMQ. The attendance interfaces and broker consumer are pending.
+The Maven modules share an event model. Tracking validates simulated punches
+through the employee and building APIs, then prints JSON or sends it to
+ActiveMQ. Both APIs and their web administration apps are available locally.
+The attendance interfaces and broker consumer are pending.
 
 | Module | Current contents | Intended responsibility |
 | --- | --- | --- |
@@ -21,7 +20,7 @@ punches to ActiveMQ. The attendance interfaces and broker consumer are pending.
 | `employee-admin` | Web page for listing, registering and deactivating employees through a Java server. | Protected employee administration application. |
 | `building-admin` | Web page for listing, registering and deactivating buildings through a Java server. | Protected building administration application. |
 | `admin-web` | Shared HTTP server, API client and web resources for the two administration apps. | Library used by both apps. |
-| `storer` | Storage port and migrated text-file adapters. | Consume tracking messages and persist events. |
+| `storer` | Daily JSONL punch storage and the legacy text-log adapter. | Consume tracking messages and persist events. |
 
 `tracking-service` and `storer` both depend on `attendance-core`; neither depends
 on the other. Each administration app communicates with its own service
@@ -332,9 +331,9 @@ Folders are created when needed; subsequent saves append a line rather than
 truncating the file. The storage operation closes its own file stream. The writer
 flushes but leaves the caller-owned stream open.
 
-This is compatibility with the previous increment, not the future JSONL datalake.
-The adapter rejects semicolons, carriage returns and newlines in employee and
-building identifiers. A rejected event does not create or modify a log file.
+This adapter preserves the original semicolon-delimited log format. It rejects
+semicolons, carriage returns and newlines in employee and building identifiers.
+A rejected event does not create or modify a log file.
 The adapter does not coordinate concurrent writers or guarantee transactional
 or physical disk durability.
 
@@ -401,6 +400,30 @@ cannot confirm the send, tracking reports the error and exits with status 1.
 Running the command again creates a new punch, so it may duplicate a send
 whose confirmation was lost.
 
+## JSONL data lake
+
+`JsonlPunchStore` accepts a `CapturedPunch` through the `CapturedPunchStore`
+port. It appends a UTF-8 object per line under a supplied root, with one file
+per event type and UTC day. With `datalake` as the root, examples are
+`datalake/in/202611/05.jsonl` and `datalake/out/202611/05.jsonl`.
+See the [JSON Lines format](https://jsonlines.org/).
+
+Each object has the same fields as the broker message plus `storedSequence`.
+The sequence starts at one and records the order of writes across both
+directories. The adapter forces each append to local storage before returning.
+Use one writer per data lake. The adapter reads the daily files to rebuild
+its index at startup, which suits the size of the coursework dataset.
+
+An identical event ID and payload already stored is treated as a successful
+repeat. Reusing the ID with a different payload is rejected. If an append
+fails, reopen the store before attempting another save. On reopen, it preserves
+an unterminated tail in a neighboring `.partial` file before truncating it.
+A malformed complete line stops recovery and reports its file and line.
+
+The JSONL adapter is exercised with local file fixtures. The ActiveMQ consumer
+is the next integration step. Existing semicolon-separated logs stay in their
+original format.
+
 ## Planned system architecture
 
 ```text
@@ -408,10 +431,6 @@ tracking-service -> ActiveMQ -> storer -> datalake
 employee-admin -> employee-service API
 building-admin -> building-service API
 ```
-
-The future datalake will use `in/YYYYMM/DD.jsonl` and `out/YYYYMM/DD.jsonl`, with
-one JSON event per line. The current semicolon serializer must be replaced or
-migrated explicitly; changing the extension alone does not convert the data.
 
 Service URLs, broker credentials, building identity and runtime storage settings
 will be loaded from external JSON/YAML configuration. Real credentials and runtime
