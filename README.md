@@ -9,13 +9,13 @@ reception shifts, including overnight work.
 The Maven modules share an event model and preserve the existing text-file
 storage. The tracking module can validate a simulated punch through the
 employee and building APIs and print its JSON message. Both APIs and their web
-administration apps are available locally. The attendance interfaces and
-broker integration are pending.
+administration apps are available locally. Tracking can also send validated
+punches to ActiveMQ. The attendance interfaces and broker consumer are pending.
 
 | Module | Current contents | Intended responsibility |
 | --- | --- | --- |
 | `attendance-core` | Validated employee, building and event records; tracking types. | Shared domain types without infrastructure dependencies. |
-| `tracking-service` | Runnable simulation with JSON configuration, registration lookups and console publisher. | Capture, validate and publish attendance events. |
+| `tracking-service` | Runnable simulation with JSON configuration, registration lookups and console or ActiveMQ publication. | Capture, validate and publish attendance events. |
 | `employee-service` | Local HTTP API for employee registration, lookup, listing and deactivation. | Employee administration API. |
 | `building-service` | Local HTTP API for building registration, lookup, listing and deactivation. | Building administration API. |
 | `employee-admin` | Web page for listing, registering and deactivating employees through a Java server. | Protected employee administration application. |
@@ -70,16 +70,14 @@ building service. Set the program arguments to:
 tracking-service/configuration.example.json employee-001;in
 ```
 
-Use `employee-001;out` to simulate a departure. To run from PowerShell with the
-default Maven cache, build from the repository root and use:
+Use `employee-001;out` to simulate a departure. To run from PowerShell, build
+from the repository root and use the executable JAR.
 
 ```powershell
 mvn -pl tracking-service -am package
 $env:TRACKING_EMPLOYEE_API_TOKEN = Read-Host 'Token configured in employee-service'
 $env:TRACKING_BUILDING_API_TOKEN = Read-Host 'Token configured in building-service'
-$trackingGson = Join-Path $env:USERPROFILE '.m2/repository/com/google/code/gson/gson/2.15.0/gson-2.15.0.jar'
-$trackingClasspath = "tracking-service/target/classes;attendance-core/target/classes;$trackingGson"
-java -cp $trackingClasspath software.ulpgc.attendance.tracking.infrastructure.Main tracking-service/configuration.example.json 'employee-001;in'
+java -jar tracking-service/target/tracking-service-1.0-SNAPSHOT-app.jar tracking-service/configuration.example.json 'employee-001;in'
 ```
 
 The example JSON defines `building`, `source`, `employeeServiceUrl` and
@@ -149,7 +147,7 @@ The console publisher maps `ENTRY` to `in` and `EXIT` to `out`. Example output:
 Gson handles JSON in the infrastructure layer. The publisher receives the
 captured punch with its ID and timestamp already assigned. Each new command-line
 invocation captures a new punch and creates a new UUID. Broker publishing
-and retry handling remain pending.
+uses the same JSON fields.
 
 ## Run the employee service
 
@@ -362,6 +360,40 @@ volume preserves persistent messages across container replacement. To apply
 new credentials, edit `.env` and run
 `docker compose up -d --wait --force-recreate broker`.
 
+### Send a punch to ActiveMQ
+
+Copy `tracking-service/configuration.example.json` to
+`tracking-service/configuration.local.json` and add a `broker` object.
+
+```json
+{
+  "building": "hotel-001",
+  "source": "lobby-01",
+  "employeeServiceUrl": "http://127.0.0.1:8081",
+  "buildingServiceUrl": "http://127.0.0.1:8083",
+  "broker": {
+    "url": "tcp://127.0.0.1:61616",
+    "queue": "attendance.punches"
+  }
+}
+```
+
+Start the broker and both directory services. Keep the two tracking API
+tokens and set `ACTIVEMQ_CONNECTION_USER` and `ACTIVEMQ_CONNECTION_PASSWORD`
+in the tracking run environment. Use the connection values in `.env`.
+Docker Compose reads that file for the broker. IntelliJ and a Java process
+started from PowerShell need their own environment variables.
+
+```powershell
+java -jar tracking-service/target/tracking-service-1.0-SNAPSHOT-app.jar tracking-service/configuration.local.json 'employee-001;in'
+```
+
+Tracking prints `Queued punch <eventId>` after ActiveMQ confirms the persistent
+send. The queue retains the event until a consumer handles it. If the broker
+cannot confirm the send, tracking reports the error and exits with status 1.
+Running the command again creates a new punch, so it may duplicate a send
+whose confirmation was lost.
+
 ## Planned system architecture
 
 ```text
@@ -377,9 +409,8 @@ migrated explicitly; changing the extension alone does not convert the data.
 Service URLs, broker credentials, building identity and runtime storage settings
 will be loaded from external JSON/YAML configuration. Real credentials and runtime
 datalake files must not be committed. ActiveMQ runs independently through Docker
-Compose. The current tracking publisher prints validated punches to the console.
-Broker publishing and consumption, the attendance API and Nginx routing remain
-pending.
+Compose. The tracking publisher can send validated punches to its configured
+queue. Broker consumption, the attendance API and Nginx routing remain pending.
 
 ## Remaining delivery requirements
 

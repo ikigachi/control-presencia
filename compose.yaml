@@ -2,6 +2,7 @@ services:
   broker:
     image: apache/activemq:6.4.0
     environment:
+      ACTIVEMQ_PIDFILE: /tmp/activemq.pid
       ACTIVEMQ_CONNECTION_USER: ${ACTIVEMQ_CONNECTION_USER:?Set the broker username in .env}
       ACTIVEMQ_CONNECTION_PASSWORD: ${ACTIVEMQ_CONNECTION_PASSWORD:?Set the broker password in .env}
       ACTIVEMQ_WEB_USER: ${ACTIVEMQ_WEB_USER:?Set the console username in .env}
@@ -10,6 +11,8 @@ services:
       - "127.0.0.1:61616:61616"
     volumes:
       - broker-data:/opt/apache-activemq/data
+    tmpfs:
+      - /tmp:mode=1777
     healthcheck:
       test: ["CMD", "bash", "-ec", "true > /dev/tcp/127.0.0.1/61616"]
       interval: 5s

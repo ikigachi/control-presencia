@@ -9,11 +9,13 @@ import com.google.gson.Strictness;
 
 import java.io.IOException;
 import java.net.URI;
+import java.net.URISyntaxException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
-public record TrackingConfiguration(String building, String source, URI employeeServiceUrl, URI buildingServiceUrl) {
+public record TrackingConfiguration(String building, String source, URI employeeServiceUrl, URI buildingServiceUrl,
+                                    Broker broker) {
     private static final Gson JSON = new GsonBuilder().setStrictness(Strictness.STRICT).create();
 
     public TrackingConfiguration {
@@ -30,9 +32,39 @@ public record TrackingConfiguration(String building, String source, URI employee
         try {
             JsonObject settings = JSON.fromJson(contents, JsonObject.class);
             return new TrackingConfiguration(text(settings, "building"), text(settings, "source"),
-                    readUrl(settings, "employeeServiceUrl"), readUrl(settings, "buildingServiceUrl"));
+                    readUrl(settings, "employeeServiceUrl"), readUrl(settings, "buildingServiceUrl"),
+                    readBroker(settings.get("broker")));
         } catch (JsonParseException e) {
             throw new IllegalArgumentException("Invalid tracking configuration JSON", e);
+        }
+    }
+
+    private static Broker readBroker(JsonElement value) {
+        if (value == null)
+            return null;
+        if (!value.isJsonObject())
+            throw new IllegalArgumentException("Configuration field 'broker' must be an object");
+        JsonObject settings = value.getAsJsonObject();
+        String url = text(settings, "url");
+        try {
+            return new Broker(new URI(url), text(settings, "queue"));
+        } catch (URISyntaxException e) {
+            throw Broker.invalidUrl();
+        }
+    }
+
+    public record Broker(URI url, String queue) {
+        public Broker {
+            if (url == null || !"tcp".equals(url.getScheme()) || url.getHost() == null
+                    || url.getPort() < 1 || url.getPort() > 65535 || !url.getRawPath().isEmpty()
+                    || url.getRawUserInfo() != null || url.getRawQuery() != null || url.getRawFragment() != null)
+                throw invalidUrl();
+            if (queue == null || !queue.matches("[A-Za-z0-9][A-Za-z0-9._-]*"))
+                throw new IllegalArgumentException("Broker queue must be a single name such as attendance.punches");
+        }
+
+        private static IllegalArgumentException invalidUrl() {
+            return new IllegalArgumentException("Broker URL must use tcp://host:port");
         }
     }
 

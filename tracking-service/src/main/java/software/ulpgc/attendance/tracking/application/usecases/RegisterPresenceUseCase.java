@@ -26,13 +26,14 @@ public class RegisterPresenceUseCase {
         this.publisher = Objects.requireNonNull(publisher);
     }
 
-    public void execute() throws IOException, InterruptedException {
+    public CapturedPunch execute() throws IOException, InterruptedException {
         String input = reader.read();
         CapturedPunch punch = Objects.requireNonNull(parser.parse(input), "Parsed punch is required");
         TrackingEvent event = punch.event();
         requireActive(employees.findStatus(event.employee()), "Employee", event.employee());
         requireActive(buildings.findStatus(event.building()), "Building", event.building());
         publisher.publish(punch);
+        return punch;
     }
 
     private static void requireActive(RegistrationLookup.Status status, String label, String id) {

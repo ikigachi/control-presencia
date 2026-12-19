@@ -1,9 +1,11 @@
 package software.ulpgc.attendance.tracking.infrastructure;
 
 import software.ulpgc.attendance.tracking.application.ports.input.DeviceReader;
+import software.ulpgc.attendance.tracking.application.ports.output.EventPublisher;
 import software.ulpgc.attendance.tracking.application.usecases.RegisterPresenceUseCase;
 import software.ulpgc.attendance.tracking.application.usecases.RegisterPresenceUseCase.PresenceRejectedException;
 import software.ulpgc.attendance.tracking.infrastructure.adapters.input.SimulatedTrackingEventParser;
+import software.ulpgc.attendance.tracking.infrastructure.adapters.output.ActiveMqEventPublisher;
 import software.ulpgc.attendance.tracking.infrastructure.adapters.output.ConsoleEventPublisher;
 import software.ulpgc.attendance.tracking.infrastructure.adapters.output.HttpRegistrationLookup;
 import software.ulpgc.attendance.tracking.infrastructure.adapters.output.HttpRegistrationLookup.Directory;
@@ -33,6 +35,7 @@ public class Main {
 
         try {
             TrackingConfiguration configuration = TrackingConfiguration.load(Path.of(args[0]));
+            EventPublisher publisher = publisher(configuration.broker(), output, environment);
             try (var http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build()) {
                 var employees = new HttpRegistrationLookup(http, Directory.EMPLOYEES, configuration.employeeServiceUrl(),
                         environment.apply(Directory.EMPLOYEES.tokenVariable()));
@@ -40,8 +43,9 @@ public class Main {
                         environment.apply(Directory.BUILDINGS.tokenVariable()));
                 DeviceReader simulatedDevice = () -> args[1];
                 var parser = new SimulatedTrackingEventParser(configuration.building(), configuration.source(), clock);
-                new RegisterPresenceUseCase(simulatedDevice, parser,
-                        employees, buildings, new ConsoleEventPublisher(output)).execute();
+                var punch = new RegisterPresenceUseCase(simulatedDevice, parser, employees, buildings, publisher).execute();
+                if (configuration.broker() != null)
+                    output.println("Queued punch " + punch.eventId());
             }
             return 0;
         } catch (PresenceRejectedException e) {
@@ -55,5 +59,21 @@ public class Main {
             errors.println("Tracking simulation interrupted");
             return 1;
         }
+    }
+
+    private static EventPublisher publisher(TrackingConfiguration.Broker broker, PrintStream output,
+                                            Function<String, String> environment) {
+        if (broker == null)
+            return new ConsoleEventPublisher(output);
+        return new ActiveMqEventPublisher(broker.url(), broker.queue(),
+                requireCredential(environment, "ACTIVEMQ_CONNECTION_USER"),
+                requireCredential(environment, "ACTIVEMQ_CONNECTION_PASSWORD"));
+    }
+
+    private static String requireCredential(Function<String, String> environment, String name) {
+        String value = environment.apply(name);
+        if (value == null || value.isBlank())
+            throw new IllegalArgumentException("Environment variable " + name + " is required for ActiveMQ");
+        return value;
     }
 }
