@@ -1,3 +1,5 @@
 {
-  "building": "hotel-001"
+  "building": "hotel-001",
+  "employeeServiceUrl": "http://127.0.0.1:8081",
+  "buildingServiceUrl": "http://127.0.0.1:8083"
 }

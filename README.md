@@ -7,15 +7,15 @@ reception shifts, including overnight work.
 ## Current implementation
 
 The Maven modules share an event model and preserve the existing text-file
-storage. The tracking module can simulate a punch from the command line and
-print its JSON message. The employee and building APIs and their web
+storage. The tracking module can validate a simulated punch through the
+employee and building APIs and print its JSON message. Both APIs and their web
 administration apps are available locally. The attendance interfaces and
 broker integration are pending.
 
 | Module | Current contents | Intended responsibility |
 | --- | --- | --- |
 | `attendance-core` | Validated employee, building and event records; tracking types. | Shared domain types without infrastructure dependencies. |
-| `tracking-service` | Runnable simulation with JSON configuration, input parser and console publisher. | Capture and publish attendance events. |
+| `tracking-service` | Runnable simulation with JSON configuration, registration lookups and console publisher. | Capture, validate and publish attendance events. |
 | `employee-service` | Local HTTP API for employee registration, lookup, listing and deactivation. | Employee administration API. |
 | `building-service` | Local HTTP API for building registration, lookup, listing and deactivation. | Building administration API. |
 | `employee-admin` | Web page for listing, registering and deactivating employees through a Java server. | Protected employee administration application. |
@@ -50,14 +50,21 @@ Tests cover incomplete model data, valid event publication, preventing publicati
 after reading/parsing failures, propagating publication failures, preserving
 append-only text storage across reopen, UTC partitioning and filesystem errors.
 They also check the complete simulated path for both punch types and reject
-invalid configuration or input without emitting an event. No broker or external
-services are required.
+invalid configuration, inactive or unknown registrations and lookup failures
+without emitting an event. The tests start their own local HTTP servers.
 
 ## Run a simulated punch
 
+Start `employee-service` on port `8081` and `building-service` on port
+`8083`. Register an active employee and building. The examples below use
+`employee-001` and `hotel-001`.
+
 In IntelliJ IDEA, run `software.ulpgc.attendance.tracking.infrastructure.Main`
 using the `tracking-service` module and the repository root as its working
-directory. Set the program arguments to:
+directory. In **Environment variables**, set `TRACKING_EMPLOYEE_API_TOKEN`
+to the value of `ATTENDANCE_ADMIN_TOKEN` in the employee service and
+`TRACKING_BUILDING_API_TOKEN` to the value of `ATTENDANCE_ADMIN_TOKEN` in the
+building service. Set the program arguments to:
 
 ```text
 tracking-service/configuration.example.json employee-001;in
@@ -68,19 +75,21 @@ default Maven cache, build from the repository root and use:
 
 ```powershell
 mvn -pl tracking-service -am package
+$env:TRACKING_EMPLOYEE_API_TOKEN = Read-Host 'Token configured in employee-service'
+$env:TRACKING_BUILDING_API_TOKEN = Read-Host 'Token configured in building-service'
 $trackingGson = Join-Path $env:USERPROFILE '.m2/repository/com/google/code/gson/gson/2.15.0/gson-2.15.0.jar'
 $trackingClasspath = "tracking-service/target/classes;attendance-core/target/classes;$trackingGson"
 java -cp $trackingClasspath software.ulpgc.attendance.tracking.infrastructure.Main tracking-service/configuration.example.json 'employee-001;in'
 ```
 
-The example configuration supplies the building identifier. To try another
-building, copy it to `tracking-service/configuration.local.json` and pass that
-path instead. The example employee ID is supplied as device input, not loaded
-from the employee service.
+The example JSON defines `building`, `employeeServiceUrl` and
+`buildingServiceUrl`. Copy it to `tracking-service/configuration.local.json`
+to use a different building or service address, then pass the new path.
+Use the IDs shown in the administration panels.
 
-The output is one JSON line with the current timestamp. The console publisher
-does not send it to a broker or store it. Invalid configuration or input
-produces an error on standard error and exits with status 1.
+The output for a valid punch is one JSON line with the current timestamp.
+Unknown or inactive records, invalid input and API failures produce a message
+on standard error and exit with status 1 without emitting a punch.
 
 ## Backend structure
 
@@ -101,13 +110,16 @@ The current capture collaboration is:
 RegisterPresenceUseCase.execute()
     -> DeviceReader.read()
     -> TrackingEventParser.parse(input)
+    -> RegistrationLookup.findStatus(employeeId)
+    -> RegistrationLookup.findStatus(buildingId)
     -> EventPublisher.publish(event)
 ```
 
-The reader and publisher may report `IOException`. A rejected parse is not
-published, and publication errors propagate to the caller. This use case
-coordinates capture only; employee lookup, schedule validation and authoritative
-attendance-state rules are not implemented yet.
+`HttpRegistrationLookup` implements the lookup port for each API. It reads
+the current registration status using an authenticated lookup by ID. The use
+case publishes only when both registrations are active. These checks cover
+the current registration state. Schedule validation and attendance-state
+rules remain pending.
 
 ## Tracking event contract
 
