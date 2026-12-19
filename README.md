@@ -328,6 +328,35 @@ building identifiers. A rejected event does not create or modify a log file.
 The adapter does not coordinate concurrent writers or guarantee transactional
 or physical disk durability.
 
+## Run the local ActiveMQ broker
+
+Start Docker Desktop with Linux containers. For a fresh checkout, copy
+`.env.example` to `.env` from the repository root. Fill both empty password
+values with different local passwords. Use letters and digits for the values
+because the image inserts them into its configuration on first startup.
+
+```powershell
+Copy-Item .env.example .env
+```
+
+After editing `.env`, run the broker and check its status.
+
+```powershell
+docker compose up -d --wait broker
+docker compose ps broker
+```
+
+The [ActiveMQ Classic image](https://activemq.apache.org/components/classic/documentation/docker-image)
+provides OpenWire on `tcp://127.0.0.1:61616` using the connection credentials.
+Compose publishes only OpenWire, bound to loopback. The management console
+stays inside the container with its own credentials. The health check verifies
+that the OpenWire port is listening.
+
+Stop the broker with `docker compose stop broker`. The named `broker-data`
+volume preserves persistent messages across container replacement. To apply
+new credentials, edit `.env` and run
+`docker compose up -d --wait --force-recreate broker`.
+
 ## Planned system architecture
 
 ```text
@@ -342,10 +371,10 @@ migrated explicitly; changing the extension alone does not convert the data.
 
 Service URLs, broker credentials, building identity and runtime storage settings
 will be loaded from external JSON/YAML configuration. Real credentials and runtime
-datalake files must not be committed. ActiveMQ, the attendance API,
-Docker and Nginx routing are pending. Tracking still uses
-its configured building ID directly. Validation through the building API
-is a separate integration step.
+datalake files must not be committed. ActiveMQ runs independently through Docker
+Compose. The current tracking publisher prints validated punches to the console.
+Broker publishing and consumption, the attendance API and Nginx routing remain
+pending.
 
 ## Remaining delivery requirements
 

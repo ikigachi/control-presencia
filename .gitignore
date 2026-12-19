@@ -49,3 +49,4 @@ bin/
 **/configuration.local.json
 **/configuration.local.yaml
 **/configuration.local.yml
+/.env
