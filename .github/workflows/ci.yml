@@ -1,0 +1,38 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Verify Maven and Compose
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Java 27
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '27'
+          cache: maven
+
+      - name: Build and verify all modules
+        run: mvn --batch-mode --no-transfer-progress clean verify
+
+      - name: Validate Docker Compose configuration
+        env:
+          ACTIVEMQ_CONNECTION_PASSWORD: composecheck
+          ACTIVEMQ_WEB_PASSWORD: consolecheck
+        run: docker compose --env-file .env.example config --quiet

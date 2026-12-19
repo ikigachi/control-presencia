@@ -53,6 +53,13 @@ They also check the complete simulated path for both punch types and reject
 invalid configuration, inactive or unknown registrations and lookup failures
 without emitting an event. The tests start their own local HTTP servers.
 
+### Continuous integration
+
+GitHub Actions runs `mvn clean verify` on Linux with Temurin 27 for pushes to
+`master` and pull requests targeting it. The workflow also validates the Docker
+Compose configuration with placeholder credentials. Broker round trips can be
+checked locally using the ActiveMQ setup below.
+
 ## Run a simulated punch
 
 Start `employee-service` on port `8081` and `building-service` on port
