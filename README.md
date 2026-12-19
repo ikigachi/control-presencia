@@ -57,8 +57,8 @@ without emitting an event. The tests start their own local HTTP servers.
 
 GitHub Actions runs `mvn clean verify` on Linux with Temurin 27 for pushes to
 `master` and pull requests targeting it. The workflow also validates the Docker
-Compose configuration with placeholder credentials. Broker round trips can be
-checked locally using the ActiveMQ setup below.
+Compose configuration with placeholder credentials and checks the full
+attendance pipeline against an isolated ActiveMQ broker.
 
 ## Run a simulated punch
 
@@ -360,7 +360,8 @@ The [ActiveMQ Classic image](https://activemq.apache.org/components/classic/docu
 provides OpenWire on `tcp://127.0.0.1:61616` using the connection credentials.
 Compose publishes only OpenWire, bound to loopback. The management console
 stays inside the container with its own credentials. The health check verifies
-that the OpenWire port is listening.
+that the OpenWire port is listening. Set `ACTIVEMQ_HOST_PORT` to use another
+host port and update the tracking and storer broker URLs accordingly.
 
 Stop the broker with `docker compose stop broker`. The named `broker-data`
 volume preserves persistent messages across container replacement. To apply
@@ -466,6 +467,24 @@ with the same event ID and payload is recognized as already saved.
   event ID, the consumer forwards it to `<queue>.rejected` and removes the
   intake message in one broker transaction. The original body stays available
   for inspection. See [ActiveMQ redelivery and dead-letter handling](https://activemq.apache.org/components/classic/documentation/message-redelivery-and-dlq-handling).
+
+### Verify the complete pipeline
+
+Start Docker with Linux containers. Build from the repository root and run the
+same verification used by GitHub Actions.
+
+```powershell
+mvn package
+java -cp storer/target/storer-1.0-SNAPSHOT-app.jar scripts/AttendancePipelineSmoke.java
+```
+
+The check launches an isolated Compose project on a temporary port, registers
+a fictional employee and hotel, queues an entry and an exit, and checks that
+an unknown employee is rejected. It replaces the broker container with the
+same message volume, starts the storer and reads both archived punches in
+order. It then restarts the storer and compares the output. The check removes
+its own broker and volume, with diagnostics and JSONL fixtures available
+under `target/pipeline-*`.
 
 ## Planned system architecture
 

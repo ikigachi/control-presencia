@@ -36,3 +36,6 @@ jobs:
           ACTIVEMQ_CONNECTION_PASSWORD: composecheck
           ACTIVEMQ_WEB_PASSWORD: consolecheck
         run: docker compose --env-file .env.example config --quiet
+
+      - name: Verify the attendance pipeline
+        run: java -cp storer/target/storer-1.0-SNAPSHOT-app.jar scripts/AttendancePipelineSmoke.java
