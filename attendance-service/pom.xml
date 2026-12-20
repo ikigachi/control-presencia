@@ -15,6 +15,10 @@
     <dependencies>
         <dependency>
             <groupId>software.ulpgc.attendance</groupId>
+            <artifactId>attendance-core</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>software.ulpgc.attendance</groupId>
             <artifactId>directory-client</artifactId>
         </dependency>
         <dependency>

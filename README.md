@@ -126,9 +126,8 @@ RegisterPresenceUseCase.execute()
 
 `HttpRegistrationLookup` implements the lookup port for each API. It reads
 the current registration status using an authenticated lookup by ID. The use
-case publishes only when both registrations are active. These checks cover
-the current registration state. Schedule validation and attendance-state
-rules remain pending.
+case publishes only when both registrations are active. Attendance decisions
+are the responsibility of `EvaluatePunch` in the attendance service.
 
 ## Tracking event contract
 
@@ -638,6 +637,28 @@ The API rejects past or already-started workdays with
 the replacement overlaps another effective shift, including one that
 crosses midnight. A rejected request leaves the previous revision intact.
 
+### Evaluate a punch
+
+`EvaluatePunch` takes the captured event, the employee's assignment calendars
+and their latest accepted punch, when present. It applies the effective
+periods, including dated exceptions, and returns a decision.
+
+- Entries are allowed from the scheduled start up to the scheduled end,
+  exclusive, at the assigned building. An entry after the start is late.
+- An exit must follow the matching entry and use the same building. The exit
+  window runs through one hour after the scheduled end and closes when the
+  next scheduled period starts. An exit before the scheduled end is early.
+- Duplicate entries, orphan exits and timestamps at or before the latest
+  accepted punch have explicit rejection reasons. If a valid entry starts a
+  new period after an unmatched entry, the decision carries the missing
+  exit's entry ID.
+- A period that crosses midnight keeps the work date on which it began.
+  Accepted decisions carry the assignment, schedule version and exception ID
+  when applicable.
+
+Maven tests cover entry, exit, calendar changes, split gaps and overnight
+boundaries. Archive import and decision persistence are the next integrations.
+
 ## Planned system architecture
 
 ```text
@@ -657,8 +678,8 @@ and Nginx routing remain pending.
 
 The final application must include three differentiated UI modules for attendance,
 history/incidence queries and schedule definition, in addition to employee/building
-administration. Domain work still includes matching punches to effective
-schedules, presence status, hours and deviations, and error handling.
+administration. Domain work still includes importing punches and persisting
+decisions, presence status, hours and deviations, and error handling.
 
 The final README will add actual startup commands/configuration, HTTP and message
 contracts, implemented architecture, fictional seed data, all three required
