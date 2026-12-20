@@ -10,14 +10,16 @@ import java.sql.DriverManager;
 import java.sql.SQLException;
 
 public final class ScheduleDatabase {
+    private static final int BUSY_TIMEOUT_MILLIS = 5000;
+
     private final String url;
     private final SQLiteConfig settings;
 
     private ScheduleDatabase(Path path) {
-        url = "jdbc:sqlite:" + path.toUri().toASCIIString();
+        url = urlFor(path);
         settings = new SQLiteConfig();
         settings.enforceForeignKeys(true);
-        settings.setBusyTimeout(5000);
+        settings.setBusyTimeout(BUSY_TIMEOUT_MILLIS);
         settings.setTransactionMode(SQLiteConfig.TransactionMode.IMMEDIATE);
     }
 
@@ -36,6 +38,20 @@ public final class ScheduleDatabase {
 
     Connection connect() throws SQLException {
         return DriverManager.getConnection(url, settings.toProperties());
+    }
+
+    static Connection connectReadOnly(Path path) throws SQLException, IOException {
+        if (!Files.isRegularFile(path))
+            throw new IOException("Expected an existing attendance database file at " + path);
+        var settings = new SQLiteConfig();
+        settings.setReadOnly(true);
+        settings.setBusyTimeout(BUSY_TIMEOUT_MILLIS);
+        settings.setTransactionMode(SQLiteConfig.TransactionMode.DEFERRED);
+        return DriverManager.getConnection(urlFor(path), settings.toProperties());
+    }
+
+    private static String urlFor(Path path) {
+        return "jdbc:sqlite:" + path.toAbsolutePath().normalize().toUri().toASCIIString();
     }
 
     <T> T inTransaction(Write<T> operation) throws IOException {

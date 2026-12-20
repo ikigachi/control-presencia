@@ -10,14 +10,11 @@ import software.ulpgc.attendance.decision.application.domain.model.PunchDecision
 import software.ulpgc.attendance.decision.application.domain.model.PunchDecision.Rejected;
 import software.ulpgc.attendance.schedule.application.domain.model.AssignmentCalendar;
 
-import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
 public final class EvaluatePunch {
-    private static final Duration EXIT_GRACE = Duration.ofHours(1);
-
     public PunchDecision evaluate(CapturedPunch punch, List<AssignmentCalendar> assignments,
                                   Optional<Accepted> lastAccepted) {
         if (lastAccepted.isPresent()) {
@@ -72,8 +69,7 @@ public final class EvaluatePunch {
         if (!period.building().equals(punch.event().building()))
             return new Rejected(punch, Reason.WRONG_BUILDING);
         var time = punch.event().ts();
-        if (time.isAfter(period.times().end().plus(EXIT_GRACE))
-                || calendar.startsAnotherPeriodBy(period.times().start(), time))
+        if (calendar.exitWindowExpired(period, time))
             return new Rejected(punch, Reason.EXIT_WINDOW_EXPIRED);
         return new ExitAccepted(punch, period, open.punch().eventId());
     }

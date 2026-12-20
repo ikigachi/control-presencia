@@ -11,7 +11,8 @@ through the employee and building APIs, then prints JSON or sends it to
 ActiveMQ. Both APIs and their web administration apps are available locally.
 The storer consumes queued punches and writes them to the JSONL data lake.
 The attendance service stores weekly hotel schedules, dated employee
-assignments, workday exceptions and imported punch decisions in SQLite.
+assignments, workday exceptions and imported punch decisions in SQLite. It
+calculates daily attendance summaries from those records.
 
 | Module | Current contents | Intended responsibility |
 | --- | --- | --- |
@@ -24,7 +25,7 @@ assignments, workday exceptions and imported punch decisions in SQLite.
 | `admin-web` | Shared HTTP server, API client and web resources for the two administration apps. | Library used by both apps. |
 | `storer` | ActiveMQ consumer, daily JSONL punch storage and the legacy text-log adapter. | Consume tracking messages and persist events. |
 | `punch-archive` | Shared JSONL reader and writer for daily punch files. | Preserve captured punches and their order. |
-| `attendance-service` | Protected schedule API, SQLite calendars and archived punch decisions. | Manage schedules and calculate attendance. |
+| `attendance-service` | Protected schedule API, SQLite calendars and punch decisions, and a daily summary command. | Manage schedules and calculate attendance. |
 | `directory-client` | Shared HTTP adapter for employee and building lookups. | Validate registration status from tracking and attendance. |
 
 `tracking-service` and `storer` both depend on `attendance-core`; neither depends
@@ -683,6 +684,32 @@ decision, including its reason or assigned period. When the importer restarts,
 it checks the saved checkpoint and resumes after it. Use the same append-only
 data lake with that database.
 
+### Read a daily attendance summary
+
+After importing punches, query a local work date using the same database.
+
+```text
+java -jar attendance-service/target/attendance-service-1.0-SNAPSHOT.jar summary attendance-service/data/schedules.sqlite 2026-12-14
+```
+
+The command calculates the summary on demand from a read-only SQLite snapshot.
+It lists every employee assigned on that date, including days off and employees
+who never punched. Expected time comes from the effective schedule, including
+dated exceptions. Worked time adds the elapsed time between each accepted
+entry and its matched exit. Split gaps contribute zero time. An overnight
+shift belongs to the local work date on which the period started.
+
+The signed deviation is worked time minus expected time. The calculation
+keeps full time precision until it displays whole minutes. For example, an
+08:15 entry and 16:00 exit on an 08:00–16:00 schedule produce 480 expected
+minutes, 465 worked minutes and a deviation of −15 minutes.
+
+Each period shows its status and flags late arrivals and early departures.
+After a period ends without an entry, the report marks it absent. An
+unmatched entry stays pending through the exit window and becomes a missing
+exit once the window closes. Open or missing shifts contribute zero worked
+time and make the day's totals provisional.
+
 ## Planned system architecture
 
 ```text
@@ -696,15 +723,15 @@ Service URLs, broker credentials, building identity and runtime storage settings
 will be loaded from external JSON/YAML configuration. Real credentials and runtime
 datalake files must not be committed. ActiveMQ runs independently through Docker
 Compose. Tracking publishes validated punches to the queue and the storer
-archives them. The schedule API stores schedule versions. Attendance queries
-and Nginx routing remain pending.
+archives them. The schedule API stores schedule versions. The attendance
+history API and Nginx routing remain pending.
 
 ## Remaining delivery requirements
 
 The final application must include three differentiated UI modules for attendance,
 history/incidence queries and schedule definition, in addition to employee/building
-administration. Domain work still includes presence status, hours and
-deviations, and query error handling.
+administration. Domain work still includes current presence and filtering
+attendance history by date, employee and incidence.
 
 The final README will add actual startup commands/configuration, HTTP and message
 contracts, implemented architecture, fictional seed data, all three required

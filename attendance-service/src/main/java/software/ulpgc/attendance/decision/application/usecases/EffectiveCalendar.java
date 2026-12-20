@@ -3,12 +3,15 @@ package software.ulpgc.attendance.decision.application.usecases;
 import software.ulpgc.attendance.decision.application.domain.model.AssignedPeriod;
 import software.ulpgc.attendance.schedule.application.domain.model.AssignmentCalendar;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.stream.Stream;
 
 final class EffectiveCalendar {
+    private static final Duration EXIT_GRACE = Duration.ofHours(1);
+
     private final List<AssignmentCalendar> assignments;
 
     EffectiveCalendar(String employee, List<AssignmentCalendar> assignments) {
@@ -33,7 +36,12 @@ final class EffectiveCalendar {
         }).filter(period -> period.contains(instant)).toList();
     }
 
-    boolean startsAnotherPeriodBy(Instant previousStart, Instant exitTime) {
+    boolean exitWindowExpired(AssignedPeriod period, Instant time) {
+        return time.isAfter(period.times().end().plus(EXIT_GRACE))
+                || startsAnotherPeriodBy(period.times().start(), time);
+    }
+
+    private boolean startsAnotherPeriodBy(Instant previousStart, Instant exitTime) {
         return assignments.stream()
                 .flatMap(calendar -> periodsBetween(calendar, previousStart, exitTime))
                 .map(period -> period.times().start())

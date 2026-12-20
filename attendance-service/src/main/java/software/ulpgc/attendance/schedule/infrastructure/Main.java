@@ -4,6 +4,7 @@ import software.ulpgc.attendance.application.ports.output.RegistrationLookup;
 import software.ulpgc.attendance.archive.infrastructure.adapters.output.JsonlPunchReader;
 import software.ulpgc.attendance.decision.application.usecases.EvaluatePunch;
 import software.ulpgc.attendance.decision.application.usecases.ImportArchivedPunches;
+import software.ulpgc.attendance.decision.application.usecases.SummarizeWorkday;
 import software.ulpgc.attendance.directory.infrastructure.HttpRegistrationLookup;
 import software.ulpgc.attendance.directory.infrastructure.HttpRegistrationLookup.Directory;
 import software.ulpgc.attendance.schedule.application.domain.model.WorkSchedule;
@@ -16,6 +17,7 @@ import software.ulpgc.attendance.schedule.infrastructure.adapters.output.Schedul
 import software.ulpgc.attendance.schedule.infrastructure.adapters.output.SqliteAssignmentRepository;
 import software.ulpgc.attendance.schedule.infrastructure.adapters.output.SqlitePunchDecisions;
 import software.ulpgc.attendance.schedule.infrastructure.adapters.output.SqliteScheduleRepository;
+import software.ulpgc.attendance.schedule.infrastructure.adapters.output.SqliteWorkdayReader;
 
 import java.io.IOException;
 import java.net.URI;
@@ -45,8 +47,16 @@ public final class Main {
             importOnce(args[1], args[2]);
             return;
         }
+        if (args.length == 3 && "summary".equals(args[0])) {
+            summarize(args[1], args[2]);
+            return;
+        }
         if (args.length != 1) {
-            System.err.println("Usage: attendance-service <work-date YYYY-MM-DD>, serve <port> <database> [data-lake-path], or import <database> <data-lake-path>");
+            System.err.println("""
+                    Usage: attendance-service <work-date YYYY-MM-DD>
+                           attendance-service serve <port> <database> [data-lake-path]
+                           attendance-service import <database> <data-lake-path>
+                           attendance-service summary <database> <work-date YYYY-MM-DD>""");
             System.exit(1);
             return;
         }
@@ -115,6 +125,17 @@ public final class Main {
             System.out.println("Recorded punch decisions: " + imported);
         } catch (IOException | DateTimeException | IllegalArgumentException e) {
             System.err.println("Could not import punches: " + e.getMessage());
+            System.exit(1);
+        }
+    }
+
+    private static void summarize(String database, String workDate) {
+        try {
+            var date = LocalDate.parse(workDate);
+            var summary = new SummarizeWorkday(new SqliteWorkdayReader(Path.of(database)), Clock.systemUTC());
+            DailySummaryReport.print(System.out, date, summary.summarize(date));
+        } catch (IOException | DateTimeException | IllegalArgumentException e) {
+            System.err.println("Could not summarize attendance: " + e.getMessage());
             System.exit(1);
         }
     }

@@ -97,11 +97,29 @@ public final class SqliteAssignmentRepository implements AssignmentRepository {
     static List<AssignmentCalendar> calendars(Connection connection, String employee) throws SQLException {
         try (var statement = connection.prepareStatement(SELECTION + "WHERE a.employee_id = ?")) {
             statement.setString(1, employee);
-            var calendars = new ArrayList<AssignmentCalendar>();
-            for (ScheduleAssignment assignment : readAssignments(connection, statement))
-                calendars.add(loadCalendar(connection, assignment));
-            return calendars;
+            return readCalendars(connection, statement);
         }
+    }
+
+    static List<AssignmentCalendar> calendarsForWorkday(Connection connection, LocalDate date) throws SQLException {
+        try (var statement = connection.prepareStatement(SELECTION + """
+                WHERE a.employee_id IN (
+                    SELECT employee_id FROM schedule_assignments WHERE valid_from <= ? AND valid_to >= ?
+                )
+                ORDER BY a.employee_id, a.valid_from
+                """)) {
+            statement.setString(1, date.toString());
+            statement.setString(2, date.toString());
+            return readCalendars(connection, statement);
+        }
+    }
+
+    private static List<AssignmentCalendar> readCalendars(Connection connection, PreparedStatement statement)
+            throws SQLException {
+        var calendars = new ArrayList<AssignmentCalendar>();
+        for (ScheduleAssignment assignment : readAssignments(connection, statement))
+            calendars.add(loadCalendar(connection, assignment));
+        return calendars;
     }
 
     private static AssignmentCalendar loadCalendar(Connection connection, ScheduleAssignment assignment) throws SQLException {
