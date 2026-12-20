@@ -11,6 +11,7 @@
 
     <modules>
         <module>attendance-core</module>
+        <module>directory-client</module>
         <module>tracking-service</module>
         <module>employee-service</module>
         <module>building-service</module>
@@ -32,6 +33,11 @@
             <dependency>
                 <groupId>software.ulpgc.attendance</groupId>
                 <artifactId>attendance-core</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>software.ulpgc.attendance</groupId>
+                <artifactId>directory-client</artifactId>
                 <version>${project.version}</version>
             </dependency>
             <dependency>

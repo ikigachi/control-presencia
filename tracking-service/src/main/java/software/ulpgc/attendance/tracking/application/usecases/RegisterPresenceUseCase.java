@@ -5,7 +5,7 @@ import software.ulpgc.attendance.application.domain.model.TrackingEvent;
 import software.ulpgc.attendance.tracking.application.ports.input.DeviceReader;
 import software.ulpgc.attendance.tracking.application.ports.input.TrackingEventParser;
 import software.ulpgc.attendance.tracking.application.ports.output.EventPublisher;
-import software.ulpgc.attendance.tracking.application.ports.output.RegistrationLookup;
+import software.ulpgc.attendance.application.ports.output.RegistrationLookup;
 
 import java.io.IOException;
 import java.util.Objects;

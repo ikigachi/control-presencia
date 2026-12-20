@@ -23,6 +23,10 @@
             <artifactId>attendance-core</artifactId>
         </dependency>
         <dependency>
+            <groupId>software.ulpgc.attendance</groupId>
+            <artifactId>directory-client</artifactId>
+        </dependency>
+        <dependency>
             <groupId>org.apache.activemq</groupId>
             <artifactId>activemq-client</artifactId>
             <version>6.4.0</version>

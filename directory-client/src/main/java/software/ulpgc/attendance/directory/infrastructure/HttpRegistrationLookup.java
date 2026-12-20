@@ -1,11 +1,11 @@
-package software.ulpgc.attendance.tracking.infrastructure.adapters.output;
+package software.ulpgc.attendance.directory.infrastructure;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
 import com.google.gson.Strictness;
-import software.ulpgc.attendance.tracking.application.ports.output.RegistrationLookup;
+import software.ulpgc.attendance.application.ports.output.RegistrationLookup;
 
 import java.io.IOException;
 import java.net.URI;
@@ -18,23 +18,17 @@ import java.time.Duration;
 
 public final class HttpRegistrationLookup implements RegistrationLookup {
     public enum Directory {
-        EMPLOYEES("employees", "Employee", "employee_not_found", "TRACKING_EMPLOYEE_API_TOKEN"),
-        BUILDINGS("buildings", "Building", "building_not_found", "TRACKING_BUILDING_API_TOKEN");
+        EMPLOYEES("employees", "Employee", "employee_not_found"),
+        BUILDINGS("buildings", "Building", "building_not_found");
 
         private final String collection;
         private final String label;
         private final String notFoundCode;
-        private final String tokenVariable;
 
-        Directory(String collection, String label, String notFoundCode, String tokenVariable) {
+        Directory(String collection, String label, String notFoundCode) {
             this.collection = collection;
             this.label = label;
             this.notFoundCode = notFoundCode;
-            this.tokenVariable = tokenVariable;
-        }
-
-        public String tokenVariable() {
-            return tokenVariable;
         }
     }
 
@@ -43,12 +37,14 @@ public final class HttpRegistrationLookup implements RegistrationLookup {
     private final Directory directory;
     private final String collectionUrl;
     private final String token;
+    private final String tokenVariable;
 
-    public HttpRegistrationLookup(HttpClient http, Directory directory, URI serviceUrl, String token) {
+    public HttpRegistrationLookup(HttpClient http, Directory directory, URI serviceUrl, String token, String tokenVariable) {
         if (token == null || token.isEmpty() || token.chars().anyMatch(character -> character < 33 || character > 126))
-            throw new IllegalArgumentException(directory.tokenVariable + " must be set and contain only visible ASCII characters");
+            throw new IllegalArgumentException(tokenVariable + " must be set and contain only visible ASCII characters");
         this.http = http;
         this.directory = directory;
+        this.tokenVariable = tokenVariable;
         String baseUrl = serviceUrl.toASCIIString();
         collectionUrl = baseUrl + (baseUrl.endsWith("/") ? "" : "/") + "api/" + directory.collection;
         this.token = token;
@@ -76,7 +72,7 @@ public final class HttpRegistrationLookup implements RegistrationLookup {
             case 200 -> readStatus(response.body(), id);
             case 404 -> readMissingStatus(response.body());
             case 401, 403 -> throw new IOException(directory.label + " API rejected the credentials. Check "
-                    + directory.tokenVariable);
+                    + tokenVariable);
             default -> throw new IOException(directory.label + " API returned HTTP " + response.statusCode());
         };
     }

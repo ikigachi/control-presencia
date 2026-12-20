@@ -1,4 +1,4 @@
-package software.ulpgc.attendance.tracking.application.ports.output;
+package software.ulpgc.attendance.application.ports.output;
 
 import java.io.IOException;
 

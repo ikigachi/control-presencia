@@ -7,8 +7,8 @@ import software.ulpgc.attendance.tracking.application.usecases.RegisterPresenceU
 import software.ulpgc.attendance.tracking.infrastructure.adapters.input.SimulatedTrackingEventParser;
 import software.ulpgc.attendance.tracking.infrastructure.adapters.output.ActiveMqEventPublisher;
 import software.ulpgc.attendance.tracking.infrastructure.adapters.output.ConsoleEventPublisher;
-import software.ulpgc.attendance.tracking.infrastructure.adapters.output.HttpRegistrationLookup;
-import software.ulpgc.attendance.tracking.infrastructure.adapters.output.HttpRegistrationLookup.Directory;
+import software.ulpgc.attendance.directory.infrastructure.HttpRegistrationLookup;
+import software.ulpgc.attendance.directory.infrastructure.HttpRegistrationLookup.Directory;
 import software.ulpgc.attendance.tracking.infrastructure.configuration.TrackingConfiguration;
 
 import java.io.IOException;
@@ -38,9 +38,9 @@ public class Main {
             EventPublisher publisher = publisher(configuration.broker(), output, environment);
             try (var http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build()) {
                 var employees = new HttpRegistrationLookup(http, Directory.EMPLOYEES, configuration.employeeServiceUrl(),
-                        environment.apply(Directory.EMPLOYEES.tokenVariable()));
+                        environment.apply("TRACKING_EMPLOYEE_API_TOKEN"), "TRACKING_EMPLOYEE_API_TOKEN");
                 var buildings = new HttpRegistrationLookup(http, Directory.BUILDINGS, configuration.buildingServiceUrl(),
-                        environment.apply(Directory.BUILDINGS.tokenVariable()));
+                        environment.apply("TRACKING_BUILDING_API_TOKEN"), "TRACKING_BUILDING_API_TOKEN");
                 DeviceReader simulatedDevice = () -> args[1];
                 var parser = new SimulatedTrackingEventParser(configuration.building(), configuration.source(), clock);
                 var punch = new RegisterPresenceUseCase(simulatedDevice, parser, employees, buildings, publisher).execute();

@@ -7,7 +7,7 @@ import software.ulpgc.attendance.application.domain.model.CapturedPunch;
 import software.ulpgc.attendance.application.domain.model.TrackingEvent;
 import software.ulpgc.attendance.application.domain.model.TrackingType;
 import software.ulpgc.attendance.tracking.application.ports.output.EventPublisher;
-import software.ulpgc.attendance.tracking.application.ports.output.RegistrationLookup.Status;
+import software.ulpgc.attendance.application.ports.output.RegistrationLookup.Status;
 import software.ulpgc.attendance.tracking.application.usecases.RegisterPresenceUseCase.PresenceRejectedException;
 
 import java.io.IOException;
@@ -17,7 +17,7 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
-import static software.ulpgc.attendance.tracking.application.ports.output.RegistrationLookup.Status.ACTIVE;
+import static software.ulpgc.attendance.application.ports.output.RegistrationLookup.Status.ACTIVE;
 
 class RegisterPresenceUseCaseTest {
     private static final UUID EVENT_ID = UUID.fromString("4ca59dc6-7c76-488d-b1ef-a3424ba75eb5");
