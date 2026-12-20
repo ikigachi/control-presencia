@@ -1,10 +1,12 @@
-package software.ulpgc.attendance.storer.infrastructure.adapters.output;
+package software.ulpgc.attendance.archive.infrastructure.adapters.output;
 
 import software.ulpgc.attendance.application.domain.model.TrackingEvent;
 import software.ulpgc.attendance.application.domain.model.TrackingType;
-import software.ulpgc.attendance.storer.application.domain.model.ArchivedPunch;
-import software.ulpgc.attendance.storer.infrastructure.adapters.output.JsonlPunchFile.Tail;
+import software.ulpgc.attendance.archive.application.domain.model.ArchivedPunch;
+import software.ulpgc.attendance.archive.application.domain.model.LocatedPunch;
+import software.ulpgc.attendance.archive.infrastructure.adapters.output.JsonlPunchFile.Tail;
 
+import java.io.File;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
@@ -33,16 +35,24 @@ final class JsonlPunchArchive {
         this.root = root.toAbsolutePath().normalize();
     }
 
+    Snapshot scanComplete() throws IOException {
+        Snapshot snapshot = scan();
+        if (snapshot.contiguousPrefix().size() != snapshot.records().size())
+            throw new IOException("Missing punch sequence in " + root);
+        return snapshot;
+    }
+
     Snapshot scan() throws IOException {
         if (Files.notExists(root))
             return new Snapshot(List.of(), Map.of());
         if (!Files.isDirectory(root))
             throw new IOException("Expected a data lake directory at " + root);
 
-        var records = new TreeMap<Long, ArchivedPunch>();
+        var records = new TreeMap<Long, LocatedPunch>();
         var eventIds = new HashSet<UUID>();
         Map<Path, Tail> interruptedFiles = new HashMap<>();
         for (Path file : dailyFiles()) {
+            String relative = root.relativize(file).toString().replace(File.separatorChar, '/');
             var contents = JsonlPunchFile.read(file);
             long previousSequence = 0;
             int line = 0;
@@ -50,15 +60,14 @@ final class JsonlPunchArchive {
                 line++;
                 long sequence = record.sequence();
                 if (!belongsTo(file, record.punch().event()) || sequence <= previousSequence
-                        || records.putIfAbsent(sequence, record) != null || !eventIds.add(record.punch().eventId()))
+                        || records.putIfAbsent(sequence, new LocatedPunch(record, relative, line)) != null
+                        || !eventIds.add(record.punch().eventId()))
                     throw new IOException("Invalid partition, sequence or event id in " + file + " at line " + line);
                 previousSequence = sequence;
             }
             if (contents.tail().bytes().length > 0)
                 interruptedFiles.put(file, contents.tail());
         }
-        if (!records.isEmpty() && records.size() != records.lastKey())
-            throw new IOException("Missing punch sequence in " + root);
         return new Snapshot(List.copyOf(records.values()), Map.copyOf(interruptedFiles));
     }
 
@@ -96,6 +105,12 @@ final class JsonlPunchArchive {
         return root.resolve(type).resolve(date.format(MONTH)).resolve(date.format(DAY) + ".jsonl");
     }
 
-    record Snapshot(List<ArchivedPunch> records, Map<Path, Tail> interruptedFiles) {
+    record Snapshot(List<LocatedPunch> records, Map<Path, Tail> interruptedFiles) {
+        List<LocatedPunch> contiguousPrefix() {
+            int count = 0;
+            while (count < records.size() && records.get(count).sequence() == count + 1L)
+                count++;
+            return records.subList(0, count);
+        }
     }
 }

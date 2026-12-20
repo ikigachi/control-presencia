@@ -7,8 +7,8 @@ import jakarta.jms.Message;
 import jakarta.jms.MessageProducer;
 import jakarta.jms.Session;
 import jakarta.jms.TextMessage;
-import software.ulpgc.attendance.storer.application.ports.output.CapturedPunchStore;
-import software.ulpgc.attendance.storer.infrastructure.json.PunchJson;
+import software.ulpgc.attendance.archive.application.ports.output.CapturedPunchStore;
+import software.ulpgc.attendance.archive.infrastructure.json.PunchJson;
 
 import java.io.IOException;
 import java.io.PrintStream;

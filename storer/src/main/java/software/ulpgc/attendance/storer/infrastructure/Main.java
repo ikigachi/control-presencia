@@ -4,11 +4,11 @@ import jakarta.jms.JMSException;
 import jakarta.jms.JMSSecurityException;
 import org.apache.activemq.ActiveMQConnectionFactory;
 import software.ulpgc.attendance.storer.infrastructure.adapters.input.ActiveMqPunchConsumer;
-import software.ulpgc.attendance.storer.infrastructure.adapters.output.JsonlPunchReader;
-import software.ulpgc.attendance.storer.infrastructure.adapters.output.JsonlPunchStore;
+import software.ulpgc.attendance.archive.infrastructure.adapters.output.JsonlPunchReader;
+import software.ulpgc.attendance.archive.infrastructure.adapters.output.JsonlPunchStore;
 import software.ulpgc.attendance.storer.infrastructure.adapters.output.RecoveringPunchStore;
 import software.ulpgc.attendance.storer.infrastructure.configuration.StorerConfiguration;
-import software.ulpgc.attendance.storer.infrastructure.json.PunchJson;
+import software.ulpgc.attendance.archive.infrastructure.json.PunchJson;
 
 import java.io.IOException;
 import java.nio.file.Path;

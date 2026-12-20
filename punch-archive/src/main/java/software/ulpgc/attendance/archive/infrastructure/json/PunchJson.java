@@ -1,4 +1,4 @@
-package software.ulpgc.attendance.storer.infrastructure.json;
+package software.ulpgc.attendance.archive.infrastructure.json;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
@@ -9,7 +9,7 @@ import com.google.gson.Strictness;
 import software.ulpgc.attendance.application.domain.model.CapturedPunch;
 import software.ulpgc.attendance.application.domain.model.TrackingEvent;
 import software.ulpgc.attendance.application.domain.model.TrackingType;
-import software.ulpgc.attendance.storer.application.domain.model.ArchivedPunch;
+import software.ulpgc.attendance.archive.application.domain.model.ArchivedPunch;
 
 import java.time.DateTimeException;
 import java.time.Instant;

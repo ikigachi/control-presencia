@@ -1,8 +1,8 @@
-package software.ulpgc.attendance.storer.infrastructure.adapters.output;
+package software.ulpgc.attendance.archive.infrastructure.adapters.output;
 
 import software.ulpgc.attendance.application.domain.model.CapturedPunch;
-import software.ulpgc.attendance.storer.application.ports.output.CapturedPunchStore;
-import software.ulpgc.attendance.storer.infrastructure.json.PunchJson;
+import software.ulpgc.attendance.archive.application.ports.output.CapturedPunchStore;
+import software.ulpgc.attendance.archive.infrastructure.json.PunchJson;
 
 import java.io.IOException;
 import java.nio.file.Path;
@@ -50,12 +50,12 @@ public final class JsonlPunchStore implements CapturedPunchStore {
     }
 
     private void recoverArchive() throws IOException {
-        var snapshot = archive.scan();
+        var snapshot = archive.scanComplete();
         for (var interrupted : snapshot.interruptedFiles().entrySet())
             JsonlPunchFile.preserveAndTruncateTail(interrupted.getKey(), interrupted.getValue());
-        for (var record : snapshot.records()) {
-            archived.put(record.punch().eventId(), record.punch());
-            lastSequence = record.sequence();
+        for (var located : snapshot.records()) {
+            archived.put(located.record().punch().eventId(), located.record().punch());
+            lastSequence = located.sequence();
         }
     }
 }

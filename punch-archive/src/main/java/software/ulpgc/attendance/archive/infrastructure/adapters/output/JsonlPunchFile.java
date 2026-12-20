@@ -1,8 +1,8 @@
-package software.ulpgc.attendance.storer.infrastructure.adapters.output;
+package software.ulpgc.attendance.archive.infrastructure.adapters.output;
 
 import com.google.gson.JsonParseException;
-import software.ulpgc.attendance.storer.application.domain.model.ArchivedPunch;
-import software.ulpgc.attendance.storer.infrastructure.json.PunchJson;
+import software.ulpgc.attendance.archive.application.domain.model.ArchivedPunch;
+import software.ulpgc.attendance.archive.infrastructure.json.PunchJson;
 
 import java.io.IOException;
 import java.nio.ByteBuffer;

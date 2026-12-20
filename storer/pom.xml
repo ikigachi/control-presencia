@@ -18,6 +18,10 @@
             <artifactId>attendance-core</artifactId>
         </dependency>
         <dependency>
+            <groupId>software.ulpgc.attendance</groupId>
+            <artifactId>punch-archive</artifactId>
+        </dependency>
+        <dependency>
             <groupId>com.google.code.gson</groupId>
             <artifactId>gson</artifactId>
             <version>2.15.0</version>

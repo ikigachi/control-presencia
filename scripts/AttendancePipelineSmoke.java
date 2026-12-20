@@ -1,6 +1,6 @@
 import com.google.gson.Gson;
 import com.google.gson.JsonParser;
-import software.ulpgc.attendance.storer.infrastructure.adapters.output.JsonlPunchReader;
+import software.ulpgc.attendance.archive.infrastructure.adapters.output.JsonlPunchReader;
 
 import java.io.IOException;
 import java.net.InetAddress;

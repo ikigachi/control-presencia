@@ -1,4 +1,4 @@
-package software.ulpgc.attendance.storer.application.ports.output;
+package software.ulpgc.attendance.archive.application.ports.output;
 
 import software.ulpgc.attendance.application.domain.model.CapturedPunch;
 

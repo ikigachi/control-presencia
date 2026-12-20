@@ -1,12 +1,12 @@
-package software.ulpgc.attendance.storer.infrastructure.adapters.output;
+package software.ulpgc.attendance.archive.infrastructure.adapters.output;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import software.ulpgc.attendance.application.domain.model.CapturedPunch;
 import software.ulpgc.attendance.application.domain.model.TrackingEvent;
 import software.ulpgc.attendance.application.domain.model.TrackingType;
-import software.ulpgc.attendance.storer.application.domain.model.ArchivedPunch;
-import software.ulpgc.attendance.storer.infrastructure.json.PunchJson;
+import software.ulpgc.attendance.archive.application.domain.model.ArchivedPunch;
+import software.ulpgc.attendance.archive.infrastructure.json.PunchJson;
 
 import java.io.IOException;
 import java.nio.file.Files;

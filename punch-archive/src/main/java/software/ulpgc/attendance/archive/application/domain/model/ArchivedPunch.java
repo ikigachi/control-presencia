@@ -1,4 +1,4 @@
-package software.ulpgc.attendance.storer.application.domain.model;
+package software.ulpgc.attendance.archive.application.domain.model;
 
 import software.ulpgc.attendance.application.domain.model.CapturedPunch;
 

@@ -1,7 +1,7 @@
 package software.ulpgc.attendance.storer.infrastructure.adapters.output;
 
 import software.ulpgc.attendance.application.domain.model.CapturedPunch;
-import software.ulpgc.attendance.storer.application.ports.output.CapturedPunchStore;
+import software.ulpgc.attendance.archive.application.ports.output.CapturedPunchStore;
 
 import java.io.IOException;
 

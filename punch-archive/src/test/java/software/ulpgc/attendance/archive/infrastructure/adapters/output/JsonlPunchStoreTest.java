@@ -1,4 +1,4 @@
-package software.ulpgc.attendance.storer.infrastructure.adapters.output;
+package software.ulpgc.attendance.archive.infrastructure.adapters.output;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;

@@ -12,6 +12,7 @@
     <modules>
         <module>attendance-core</module>
         <module>directory-client</module>
+        <module>punch-archive</module>
         <module>tracking-service</module>
         <module>employee-service</module>
         <module>building-service</module>
@@ -38,6 +39,11 @@
             <dependency>
                 <groupId>software.ulpgc.attendance</groupId>
                 <artifactId>directory-client</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>software.ulpgc.attendance</groupId>
+                <artifactId>punch-archive</artifactId>
                 <version>${project.version}</version>
             </dependency>
             <dependency>
