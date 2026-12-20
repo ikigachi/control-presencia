@@ -1,7 +1,13 @@
 package software.ulpgc.attendance.schedule.infrastructure;
 
 import software.ulpgc.attendance.schedule.application.domain.model.WorkSchedule;
+import software.ulpgc.attendance.schedule.application.usecases.ScheduleCatalog;
+import software.ulpgc.attendance.schedule.infrastructure.adapters.input.ScheduleApi;
+import software.ulpgc.attendance.schedule.infrastructure.adapters.output.SqliteScheduleRepository;
 
+import java.io.IOException;
+import java.nio.file.Path;
+import java.time.Clock;
 import java.time.DayOfWeek;
 import java.time.DateTimeException;
 import java.time.LocalDate;
@@ -16,8 +22,12 @@ import static software.ulpgc.attendance.schedule.application.domain.model.WorkPe
 
 public final class Main {
     public static void main(String[] args) {
+        if (args.length == 3 && "serve".equals(args[0])) {
+            serve(args[1], args[2]);
+            return;
+        }
         if (args.length != 1) {
-            System.err.println("Usage: attendance-service <work-date YYYY-MM-DD>");
+            System.err.println("Usage: attendance-service <work-date YYYY-MM-DD> or attendance-service serve <port> <database>");
             System.exit(1);
             return;
         }
@@ -35,6 +45,20 @@ public final class Main {
             }
         } catch (DateTimeException | IllegalArgumentException e) {
             System.err.println("Could not display the schedule: " + e.getMessage());
+            System.exit(1);
+        }
+    }
+
+    private static void serve(String portArgument, String database) {
+        try {
+            int port = Integer.parseInt(portArgument);
+            if (port < 1 || port > 65535)
+                throw new IllegalArgumentException("Port must be between 1 and 65535");
+            String token = System.getenv("ATTENDANCE_ADMIN_TOKEN");
+            var schedules = new ScheduleCatalog(SqliteScheduleRepository.open(Path.of(database)), Clock.systemUTC());
+            new ScheduleApi(schedules, token).createServer().start("127.0.0.1", port);
+        } catch (IOException | IllegalArgumentException e) {
+            System.err.println("Could not start attendance service: " + e.getMessage());
             System.exit(1);
         }
     }

@@ -10,8 +10,8 @@ The Maven modules share an event model. Tracking validates simulated punches
 through the employee and building APIs, then prints JSON or sends it to
 ActiveMQ. Both APIs and their web administration apps are available locally.
 The storer consumes queued punches and writes them to the JSONL data lake.
-The attendance service models weekly hotel schedules and provides a command-line
-example. The attendance interfaces are pending.
+The attendance service models weekly hotel schedules and stores their versions
+in SQLite. The attendance interfaces are pending.
 
 | Module | Current contents | Intended responsibility |
 | --- | --- | --- |
@@ -23,7 +23,7 @@ example. The attendance interfaces are pending.
 | `building-admin` | Web page for listing, registering and deactivating buildings through a Java server. | Protected building administration application. |
 | `admin-web` | Shared HTTP server, API client and web resources for the two administration apps. | Library used by both apps. |
 | `storer` | ActiveMQ consumer, daily JSONL punch storage and the legacy text-log adapter. | Consume tracking messages and persist events. |
-| `attendance-service` | Weekly schedules, working periods and a command-line demonstration. | Manage schedules and calculate attendance. |
+| `attendance-service` | Weekly schedule model, protected schedule API and SQLite version history. | Manage schedules and calculate attendance. |
 
 `tracking-service` and `storer` both depend on `attendance-core`; neither depends
 on the other. Each administration app communicates with its own service
@@ -516,6 +516,50 @@ java -jar attendance-service/target/attendance-service-1.0-SNAPSHOT.jar 2026-12-
 
 The command prints the scheduled intervals in UTC with their lengths.
 
+### Run the schedule API
+
+Build the attendance service, set `ATTENDANCE_ADMIN_TOKEN` to a local
+development token and start the service from the repository root.
+
+```powershell
+mvn -pl attendance-service -am package
+$env:ATTENDANCE_ADMIN_TOKEN = Read-Host 'Local attendance API token'
+java -jar attendance-service/target/attendance-service-1.0-SNAPSHOT.jar serve 8086 attendance-service/data/schedules.sqlite
+```
+
+In IntelliJ, run `software.ulpgc.attendance.schedule.infrastructure.Main` with
+the `attendance-service` module, the repository root as the working directory
+and `serve 8086 attendance-service/data/schedules.sqlite` as the program arguments.
+The API binds to `127.0.0.1` and accepts the token in
+`Authorization: Bearer <token>`. The service initializes its schema on first
+startup and reloads the same database after a restart. The default data
+directory is excluded from Git.
+
+| Method and path | Request | Success |
+| --- | --- | --- |
+| `POST /api/schedules` | Schedule definition | `201` with version 1 and a `Location` header |
+| `POST /api/schedules/{id}/versions` | Full schedule definition and integer `previousVersion` | `201` with the next version and a `Location` header |
+| `GET /api/schedules` | Optional `id` query parameter | `200` with all matching versions ordered by ID and version |
+| `GET /api/schedules/{id}/versions/{version}` | Schedule ID and version in the path | `200` with that exact version |
+
+Example definition for reception
+
+```json
+{
+  "name": "Reception",
+  "zone": "Atlantic/Canary",
+  "workingDays": ["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY"],
+  "periods": [{"start": "22:00", "end": "06:00", "endDayOffset": 1}]
+}
+```
+
+Responses include the definition, `id`, `version`, `createdAt` in UTC and the
+derived `kind`. Editing keeps the same ID and appends a version. SQLite stores
+the version and all its periods in one transaction. If a revision was based
+on an older version, the API returns `409 schedule_version_conflict`.
+Invalid inputs, unauthorized requests, unknown schedules or versions and
+storage failures return an error object with `code` and `message`.
+
 ## Planned system architecture
 
 ```text
@@ -528,14 +572,15 @@ Service URLs, broker credentials, building identity and runtime storage settings
 will be loaded from external JSON/YAML configuration. Real credentials and runtime
 datalake files must not be committed. ActiveMQ runs independently through Docker
 Compose. Tracking publishes validated punches to the queue and the storer
-archives them. The attendance API and Nginx routing remain pending.
+archives them. The schedule API stores schedule versions. Attendance queries
+and Nginx routing remain pending.
 
 ## Remaining delivery requirements
 
 The final application must include three differentiated UI modules for attendance,
 history/incidence queries and schedule definition, in addition to employee/building
-administration. Domain work still includes schedule storage and management,
-dated assignments, presence status, hours and deviations, and error handling.
+administration. Domain work still includes dated schedule assignments,
+presence status, hours and deviations, and error handling.
 
 The final README will add actual startup commands/configuration, HTTP and message
 contracts, implemented architecture, fictional seed data, all three required
