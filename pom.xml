@@ -18,6 +18,7 @@
         <module>employee-admin</module>
         <module>building-admin</module>
         <module>storer</module>
+        <module>attendance-service</module>
     </modules>
 
     <properties>

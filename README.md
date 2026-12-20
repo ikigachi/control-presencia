@@ -10,7 +10,8 @@ The Maven modules share an event model. Tracking validates simulated punches
 through the employee and building APIs, then prints JSON or sends it to
 ActiveMQ. Both APIs and their web administration apps are available locally.
 The storer consumes queued punches and writes them to the JSONL data lake.
-The attendance interfaces are pending.
+The attendance service models weekly hotel schedules and provides a command-line
+example. The attendance interfaces are pending.
 
 | Module | Current contents | Intended responsibility |
 | --- | --- | --- |
@@ -22,6 +23,7 @@ The attendance interfaces are pending.
 | `building-admin` | Web page for listing, registering and deactivating buildings through a Java server. | Protected building administration application. |
 | `admin-web` | Shared HTTP server, API client and web resources for the two administration apps. | Library used by both apps. |
 | `storer` | ActiveMQ consumer, daily JSONL punch storage and the legacy text-log adapter. | Consume tracking messages and persist events. |
+| `attendance-service` | Weekly schedules, working periods and a command-line demonstration. | Manage schedules and calculate attendance. |
 
 `tracking-service` and `storer` both depend on `attendance-core`; neither depends
 on the other. Each administration app communicates with its own service
@@ -486,6 +488,34 @@ order. It then restarts the storer and compares the output. The check removes
 its own broker and volume, with diagnostics and JSONL fixtures available
 under `target/pipeline-*`.
 
+## Hotel schedules
+
+A `WorkSchedule` defines a time zone, working weekdays and periods. A
+`WorkPeriod` stores its local start and end times and whether the end falls
+on the following date. The schedule checks for overlap on a working date
+and across consecutive working dates.
+
+| Hotel area | Example local periods | Expected time on an ordinary working day |
+| --- | --- | ---: |
+| Administration | 08:00–16:00 | 8 hours |
+| Restaurant | 10:00–14:00 and 18:00–22:00 | 8 hours |
+| Reception | 22:00–06:00 next day | 8 hours |
+
+An overnight period belongs to the local date on which it starts. The
+schedule resolves local boundaries to instants and sums elapsed durations.
+The gap between restaurant periods contributes zero hours. An ambiguous
+or nonexistent boundary during a clock change raises an error.
+[Java time-zone rules](https://docs.oracle.com/en/java/javase/26/docs/api/java.base/java/time/zone/ZoneRules.html#getValidOffsets(java.time.LocalDateTime))
+
+Run the schedule examples for a date in the Canary Islands.
+
+```powershell
+mvn -pl attendance-service -am package
+java -jar attendance-service/target/attendance-service-1.0-SNAPSHOT.jar 2026-12-14
+```
+
+The command prints the scheduled intervals in UTC with their lengths.
+
 ## Planned system architecture
 
 ```text
@@ -504,8 +534,8 @@ archives them. The attendance API and Nginx routing remain pending.
 
 The final application must include three differentiated UI modules for attendance,
 history/incidence queries and schedule definition, in addition to employee/building
-administration. Domain work still includes dated assignments, the three hotel
-schedule cases, presence status, hours/deviation and meaningful error handling.
+administration. Domain work still includes schedule storage and management,
+dated assignments, presence status, hours and deviations, and error handling.
 
 The final README will add actual startup commands/configuration, HTTP and message
 contracts, implemented architecture, fictional seed data, all three required
