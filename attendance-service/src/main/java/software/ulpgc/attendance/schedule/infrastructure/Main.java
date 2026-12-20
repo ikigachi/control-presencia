@@ -8,6 +8,7 @@ import software.ulpgc.attendance.schedule.application.usecases.AssignmentCatalog
 import software.ulpgc.attendance.schedule.application.usecases.ScheduleCatalog;
 import software.ulpgc.attendance.schedule.infrastructure.adapters.input.AssignmentApi;
 import software.ulpgc.attendance.schedule.infrastructure.adapters.input.ScheduleApi;
+import software.ulpgc.attendance.schedule.infrastructure.adapters.input.ScheduleExceptionApi;
 import software.ulpgc.attendance.schedule.infrastructure.adapters.output.ScheduleDatabase;
 import software.ulpgc.attendance.schedule.infrastructure.adapters.output.SqliteAssignmentRepository;
 import software.ulpgc.attendance.schedule.infrastructure.adapters.output.SqliteScheduleRepository;
@@ -75,10 +76,11 @@ public final class Main {
                         "http://127.0.0.1:8081", "ATTENDANCE_EMPLOYEE_API_TOKEN");
                 var buildings = directory(http, Directory.BUILDINGS, "ATTENDANCE_BUILDING_SERVICE_URL",
                         "http://127.0.0.1:8083", "ATTENDANCE_BUILDING_API_TOKEN");
-                var assignments = new AssignmentApi(new AssignmentCatalog(new SqliteAssignmentRepository(storage),
-                        schedules, employees, buildings, clock));
+                var assignments = new AssignmentCatalog(new SqliteAssignmentRepository(storage),
+                        schedules, employees, buildings, clock);
                 api.createServer(config -> {
-                    assignments.registerRoutes(config);
+                    new AssignmentApi(assignments).registerRoutes(config);
+                    new ScheduleExceptionApi(assignments).registerRoutes(config);
                     config.events.serverStopped(http::close);
                 }).start("127.0.0.1", port);
             } catch (RuntimeException e) {

@@ -23,6 +23,7 @@ import java.util.UUID;
 import java.util.function.Consumer;
 
 public final class ScheduleApi {
+    static final String ACTOR = "authenticatedAttendanceActor";
     private static final String SCHEDULES = "/api/schedules";
 
     private final Gson json = new GsonBuilder().setStrictness(Strictness.STRICT).create();
@@ -75,6 +76,7 @@ public final class ScheduleApi {
         if (header == null || !header.regionMatches(true, 0, "Bearer ", 0, 7)
                 || !MessageDigest.isEqual(token, header.substring(7).getBytes(StandardCharsets.UTF_8)))
             throw new UnauthorizedResponse();
+        ctx.attribute(ACTOR, "attendance-admin");
     }
 
     private void create(Context ctx) throws IOException {

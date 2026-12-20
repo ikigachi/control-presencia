@@ -44,6 +44,7 @@ public final class SqliteScheduleRepository implements ScheduleRepository {
                 throw new ScheduleVersionConflictException();
             insertVersion(connection, version);
             insertPeriods(connection, version);
+            return null;
         });
     }
 

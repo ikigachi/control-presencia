@@ -27,7 +27,10 @@ public final class ScheduleDatabase {
             throw new IOException("Expected a schedule database file");
         Files.createDirectories(database.getParent());
         var result = new ScheduleDatabase(database);
-        result.inTransaction(ScheduleSchema::initialize);
+        result.inTransaction(connection -> {
+            ScheduleSchema.initialize(connection);
+            return null;
+        });
         return result;
     }
 
@@ -35,12 +38,13 @@ public final class ScheduleDatabase {
         return DriverManager.getConnection(url, settings.toProperties());
     }
 
-    void inTransaction(Write operation) throws IOException {
+    <T> T inTransaction(Write<T> operation) throws IOException {
         try (var connection = connect()) {
             connection.setAutoCommit(false);
             try {
-                operation.run(connection);
+                T result = operation.run(connection);
                 connection.commit();
+                return result;
             } catch (SQLException | RuntimeException e) {
                 try {
                     connection.rollback();
@@ -55,7 +59,7 @@ public final class ScheduleDatabase {
     }
 
     @FunctionalInterface
-    interface Write {
-        void run(Connection connection) throws SQLException;
+    interface Write<T> {
+        T run(Connection connection) throws SQLException;
     }
 }

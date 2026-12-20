@@ -1,7 +1,9 @@
 package software.ulpgc.attendance.schedule.infrastructure.adapters.output;
 
 import software.ulpgc.attendance.schedule.application.domain.model.AssignmentPeriod;
+import software.ulpgc.attendance.schedule.application.domain.model.AssignmentCalendar;
 import software.ulpgc.attendance.schedule.application.domain.model.ScheduleAssignment;
+import software.ulpgc.attendance.schedule.application.domain.model.ScheduleException;
 import software.ulpgc.attendance.schedule.application.ports.output.AssignmentRepository;
 
 import java.io.IOException;
@@ -33,13 +35,36 @@ public final class SqliteAssignmentRepository implements AssignmentRepository {
     @Override
     public void add(ScheduleAssignment assignment) throws IOException {
         database.inTransaction(connection -> {
-            try (var candidate = connection.prepareStatement(SELECTION + "WHERE a.employee_id = ?")) {
-                candidate.setString(1, assignment.employee());
-                if (readAssignments(connection, candidate).stream().anyMatch(assignment::conflictsWith))
-                    throw new AssignmentConflictException();
-            }
+            var calendar = new AssignmentCalendar(assignment, List.of());
+            if (calendars(connection, assignment.employee()).stream().anyMatch(calendar::conflictsWith))
+                throw new AssignmentConflictException();
             insert(connection, assignment);
+            return null;
         });
+    }
+
+    @Override
+    public ScheduleException recordException(ScheduleAssignment assignment, ScheduleException.Change change,
+                                             String actor, Instant now) throws IOException {
+        return database.inTransaction(connection -> {
+            var calendar = loadCalendar(connection, assignment);
+            calendar.validateChange(change, now);
+            if (calendars(connection, assignment.employee()).stream().anyMatch(other -> calendar.conflictsWith(change, other)))
+                throw new AssignmentConflictException();
+            int revision = calendar.exceptionOn(change.date()).map(ScheduleException::revision).orElse(0) + 1;
+            var recorded = new ScheduleException(UUID.randomUUID(), assignment.id(), revision, change, actor, now);
+            SqliteScheduleExceptions.insert(connection, recorded);
+            return recorded;
+        });
+    }
+
+    @Override
+    public List<ScheduleException> exceptions(UUID assignmentId) throws IOException {
+        try (var connection = database.connect()) {
+            return SqliteScheduleExceptions.read(connection, assignmentId);
+        } catch (SQLException e) {
+            throw new IOException("Could not read schedule exceptions", e);
+        }
     }
 
     @Override
@@ -67,6 +92,20 @@ public final class SqliteAssignmentRepository implements AssignmentRepository {
         } catch (SQLException e) {
             throw new IOException("Could not read schedule assignment", e);
         }
+    }
+
+    private static List<AssignmentCalendar> calendars(Connection connection, String employee) throws SQLException {
+        try (var statement = connection.prepareStatement(SELECTION + "WHERE a.employee_id = ?")) {
+            statement.setString(1, employee);
+            var calendars = new ArrayList<AssignmentCalendar>();
+            for (ScheduleAssignment assignment : readAssignments(connection, statement))
+                calendars.add(loadCalendar(connection, assignment));
+            return calendars;
+        }
+    }
+
+    private static AssignmentCalendar loadCalendar(Connection connection, ScheduleAssignment assignment) throws SQLException {
+        return new AssignmentCalendar(assignment, SqliteScheduleExceptions.read(connection, assignment.id()));
     }
 
     private static List<ScheduleAssignment> readAssignments(Connection connection, PreparedStatement statement)

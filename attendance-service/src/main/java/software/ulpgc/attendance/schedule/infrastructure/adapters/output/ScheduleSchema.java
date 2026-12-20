@@ -4,7 +4,7 @@ import java.sql.Connection;
 import java.sql.SQLException;
 
 final class ScheduleSchema {
-    private static final int VERSION = 2;
+    private static final int VERSION = 3;
 
     static void initialize(Connection connection) throws SQLException {
         int existing = version(connection);
@@ -14,6 +14,15 @@ final class ScheduleSchema {
             throw new SQLException("Unsupported attendance database schema version " + existing);
         if (existing == 0)
             createScheduleTables(connection);
+        if (existing < 2)
+            createAssignmentTables(connection);
+        createExceptionTables(connection);
+        try (var statement = connection.createStatement()) {
+            statement.execute("PRAGMA user_version = " + VERSION);
+        }
+    }
+
+    private static void createAssignmentTables(Connection connection) throws SQLException {
         try (var statement = connection.createStatement()) {
             statement.execute("""
                     CREATE TABLE schedule_assignments (
@@ -29,7 +38,33 @@ final class ScheduleSchema {
                     )
                     """);
             statement.execute("CREATE INDEX assignment_by_employee_and_dates ON schedule_assignments (employee_id, valid_from, valid_to)");
-            statement.execute("PRAGMA user_version = " + VERSION);
+        }
+    }
+
+    private static void createExceptionTables(Connection connection) throws SQLException {
+        try (var statement = connection.createStatement()) {
+            statement.execute("""
+                    CREATE TABLE schedule_exceptions (
+                        exception_id TEXT PRIMARY KEY NOT NULL,
+                        assignment_id TEXT NOT NULL REFERENCES schedule_assignments (assignment_id),
+                        work_date TEXT NOT NULL,
+                        revision INTEGER NOT NULL CHECK (revision > 0),
+                        kind TEXT NOT NULL CHECK (kind IN ('DAY_OFF', 'REPLACEMENT')),
+                        actor TEXT NOT NULL,
+                        recorded_at TEXT NOT NULL,
+                        UNIQUE (assignment_id, work_date, revision)
+                    )
+                    """);
+            statement.execute("""
+                    CREATE TABLE exception_periods (
+                        exception_id TEXT NOT NULL REFERENCES schedule_exceptions (exception_id),
+                        position INTEGER NOT NULL CHECK (position >= 0),
+                        start_time TEXT NOT NULL,
+                        end_time TEXT NOT NULL,
+                        end_day_offset INTEGER NOT NULL CHECK (end_day_offset IN (0, 1)),
+                        PRIMARY KEY (exception_id, position)
+                    )
+                    """);
         }
     }
 

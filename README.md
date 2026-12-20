@@ -10,8 +10,8 @@ The Maven modules share an event model. Tracking validates simulated punches
 through the employee and building APIs, then prints JSON or sends it to
 ActiveMQ. Both APIs and their web administration apps are available locally.
 The storer consumes queued punches and writes them to the JSONL data lake.
-The attendance service stores weekly hotel schedules and dated employee
-assignments in SQLite. The attendance interfaces are pending.
+The attendance service stores weekly hotel schedules, dated employee
+assignments and workday exceptions in SQLite. The attendance interfaces are pending.
 
 | Module | Current contents | Intended responsibility |
 | --- | --- | --- |
@@ -23,7 +23,7 @@ assignments in SQLite. The attendance interfaces are pending.
 | `building-admin` | Web page for listing, registering and deactivating buildings through a Java server. | Protected building administration application. |
 | `admin-web` | Shared HTTP server, API client and web resources for the two administration apps. | Library used by both apps. |
 | `storer` | ActiveMQ consumer, daily JSONL punch storage and the legacy text-log adapter. | Consume tracking messages and persist events. |
-| `attendance-service` | Protected API, SQLite schedule versions and dated employee assignments. | Manage schedules and calculate attendance. |
+| `attendance-service` | Protected API, SQLite schedule versions, employee assignments and dated exceptions. | Manage schedules and calculate attendance. |
 | `directory-client` | Shared HTTP adapter for employee and building lookups. | Validate registration status from tracking and attendance. |
 
 `tracking-service` and `storer` both depend on `attendance-core`; neither depends
@@ -600,6 +600,44 @@ Inactive registrations also return `409`, unknown registrations return
 `404` and an unavailable directory returns `503`. Existing SQLite databases
 are migrated on startup.
 
+### Apply a schedule exception to an assigned date
+
+Use the attendance API bearer token and the ID returned when creating the
+assignment. The date must be inside the assignment's inclusive date range.
+
+| Method and path | Request | Success |
+| --- | --- | --- |
+| `POST /api/assignments/{id}/exceptions` | `date`, `kind` and replacement `periods` when applicable | `201` with the recorded exception |
+| `GET /api/assignments/{id}/exceptions` | Assignment ID | `200` with its exception history ordered by date and revision |
+| `GET /api/assignments/{id}/workday?date=2026-12-15` | Assignment ID and date | `200` with UTC periods, expected minutes and the applied exception ID when present |
+
+A day off has zero expected minutes.
+
+```json
+{"date":"2026-12-15","kind":"DAY_OFF"}
+```
+
+A replacement sets the periods for that date. Times use the zone of the
+assigned schedule version.
+
+```json
+{
+  "date": "2026-12-15",
+  "kind": "REPLACEMENT",
+  "periods": [{"start": "22:00", "end": "04:00", "endDayOffset": 1}]
+}
+```
+
+Each change appends a revision with its recording time and authenticated
+actor. The shared attendance token identifies the `attendance-admin`
+principal. The API applies the latest revision for that date and retains
+both the earlier revisions and the original schedule version.
+
+The API rejects past or already-started workdays with
+`409 workday_already_started`. It returns `409 assignment_conflict` if
+the replacement overlaps another effective shift, including one that
+crosses midnight. A rejected request leaves the previous revision intact.
+
 ## Planned system architecture
 
 ```text
@@ -619,8 +657,8 @@ and Nginx routing remain pending.
 
 The final application must include three differentiated UI modules for attendance,
 history/incidence queries and schedule definition, in addition to employee/building
-administration. Domain work still includes dated schedule exceptions,
-presence status, hours and deviations, and error handling.
+administration. Domain work still includes matching punches to effective
+schedules, presence status, hours and deviations, and error handling.
 
 The final README will add actual startup commands/configuration, HTTP and message
 contracts, implemented architecture, fictional seed data, all three required

@@ -36,10 +36,12 @@ class ScheduleAssignmentTest {
         var early = assignment("employee-001", sameDay(LocalTime.of(5, 0), LocalTime.of(10, 0)), TUESDAY, TUESDAY);
         var touching = assignment("employee-001", sameDay(LocalTime.of(6, 0), LocalTime.of(10, 0)), TUESDAY, TUESDAY);
 
-        assertTrue(night.conflictsWith(early));
-        assertTrue(early.conflictsWith(night));
-        assertFalse(night.conflictsWith(touching));
-        assertFalse(night.conflictsWith(assignment("employee-002", NIGHT, MONDAY, MONDAY)));
+        var calendar = new AssignmentCalendar(night, List.of());
+        var earlyCalendar = new AssignmentCalendar(early, List.of());
+        assertTrue(calendar.conflictsWith(earlyCalendar));
+        assertTrue(earlyCalendar.conflictsWith(calendar));
+        assertFalse(calendar.conflictsWith(new AssignmentCalendar(touching, List.of())));
+        assertFalse(calendar.conflictsWith(new AssignmentCalendar(assignment("employee-002", NIGHT, MONDAY, MONDAY), List.of())));
     }
 
     private static ScheduleAssignment assignment(String employee, WorkPeriod period, LocalDate from, LocalDate to) {

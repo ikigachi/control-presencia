@@ -15,4 +15,8 @@ public record ScheduledPeriod(Instant start, Instant end) {
     public Duration duration() {
         return Duration.between(start, end);
     }
+
+    public boolean overlaps(ScheduledPeriod other) {
+        return start.isBefore(other.end) && other.start.isBefore(end);
+    }
 }

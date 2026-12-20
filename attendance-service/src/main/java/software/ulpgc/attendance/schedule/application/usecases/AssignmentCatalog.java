@@ -1,8 +1,10 @@
 package software.ulpgc.attendance.schedule.application.usecases;
 
 import software.ulpgc.attendance.application.ports.output.RegistrationLookup;
+import software.ulpgc.attendance.schedule.application.domain.model.AssignmentCalendar;
 import software.ulpgc.attendance.schedule.application.domain.model.AssignmentPeriod;
 import software.ulpgc.attendance.schedule.application.domain.model.ScheduleAssignment;
+import software.ulpgc.attendance.schedule.application.domain.model.ScheduleException;
 import software.ulpgc.attendance.schedule.application.ports.output.AssignmentRepository;
 
 import java.io.IOException;
@@ -43,6 +45,15 @@ public final class AssignmentCatalog {
 
     public ScheduleAssignment find(UUID id) throws IOException {
         return assignments.find(id).orElseThrow(AssignmentNotFoundException::new);
+    }
+
+    public AssignmentCalendar calendar(UUID id) throws IOException {
+        return new AssignmentCalendar(find(id), assignments.exceptions(id));
+    }
+
+    public ScheduleException recordException(UUID assignmentId, ScheduleException.Change change, String actor)
+            throws IOException {
+        return assignments.recordException(find(assignmentId), change, actor, clock.instant());
     }
 
     private static void requireActive(String id, String label, RegistrationLookup lookup) {

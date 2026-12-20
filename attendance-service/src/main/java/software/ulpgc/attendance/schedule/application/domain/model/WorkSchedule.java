@@ -17,10 +17,9 @@ public record WorkSchedule(String name, ZoneId zone, Set<DayOfWeek> workingDays,
         workingDays = Set.copyOf(workingDays);
         if (workingDays.isEmpty())
             throw new IllegalArgumentException("Select at least one working day");
-        periods = List.copyOf(periods).stream().sorted(Comparator.comparing(WorkPeriod::start)).toList();
+        periods = orderedPeriods(periods);
         if (periods.isEmpty())
             throw new IllegalArgumentException("A schedule requires at least one working period");
-        validateSameDayOverlap(periods);
         validateOvernightOverlap(workingDays, periods);
     }
 
@@ -40,12 +39,14 @@ public record WorkSchedule(String name, ZoneId zone, Set<DayOfWeek> workingDays,
         return periodsOn(workDate).stream().map(ScheduledPeriod::duration).reduce(Duration.ZERO, Duration::plus);
     }
 
-    private static void validateSameDayOverlap(List<WorkPeriod> periods) {
-        for (int i = 1; i < periods.size(); i++) {
-            WorkPeriod previous = periods.get(i - 1);
-            if (previous.endsNextDay() || previous.end().isAfter(periods.get(i).start()))
+    static List<WorkPeriod> orderedPeriods(List<WorkPeriod> periods) {
+        var sorted = List.copyOf(periods).stream().sorted(Comparator.comparing(WorkPeriod::start)).toList();
+        for (int i = 1; i < sorted.size(); i++) {
+            WorkPeriod previous = sorted.get(i - 1);
+            if (previous.endsNextDay() || previous.end().isAfter(sorted.get(i).start()))
                 throw new IllegalArgumentException("Working periods must not overlap");
         }
+        return sorted;
     }
 
     private static void validateOvernightOverlap(Set<DayOfWeek> workingDays, List<WorkPeriod> periods) {

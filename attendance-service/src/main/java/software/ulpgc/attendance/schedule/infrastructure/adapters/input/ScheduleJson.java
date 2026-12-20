@@ -21,6 +21,11 @@ final class ScheduleJson {
         for (JsonElement day : array(body, "workingDays"))
             if (!days.add(DayOfWeek.valueOf(string(day, "workingDays"))))
                 throw new IllegalArgumentException("Working days must be unique");
+        return new WorkSchedule(string(field(body, "name"), "name"),
+                ZoneId.of(string(field(body, "zone"), "zone")), days, periods(body));
+    }
+
+    static List<WorkPeriod> periods(JsonObject body) {
         var periods = new ArrayList<WorkPeriod>();
         for (JsonElement value : array(body, "periods")) {
             if (!value.isJsonObject())
@@ -29,8 +34,7 @@ final class ScheduleJson {
             periods.add(new WorkPeriod(LocalTime.parse(string(field(period, "start"), "start")),
                     LocalTime.parse(string(field(period, "end"), "end")), integer(period, "endDayOffset")));
         }
-        return new WorkSchedule(string(field(body, "name"), "name"),
-                ZoneId.of(string(field(body, "zone"), "zone")), days, periods);
+        return periods;
     }
 
     static Response response(ScheduleVersion version) {
@@ -80,7 +84,7 @@ final class ScheduleJson {
                     List<Period> periods, String createdAt) {
     }
 
-    private record Period(String start, String end, int endDayOffset) {
+    record Period(String start, String end, int endDayOffset) {
         static Period from(WorkPeriod period) {
             return new Period(period.start().toString(), period.end().toString(), period.endDayOffset());
         }
