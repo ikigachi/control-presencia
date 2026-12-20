@@ -52,6 +52,10 @@ final class ScheduleJson {
         throw new IllegalArgumentException("Field '" + name + "' must be an integer");
     }
 
+    static String text(JsonObject body, String name) {
+        return string(field(body, name), name);
+    }
+
     private static JsonArray array(JsonObject body, String name) {
         JsonElement value = field(body, name);
         if (!value.isJsonArray())

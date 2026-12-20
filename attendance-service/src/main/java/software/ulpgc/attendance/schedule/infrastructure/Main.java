@@ -1,15 +1,25 @@
 package software.ulpgc.attendance.schedule.infrastructure;
 
+import software.ulpgc.attendance.application.ports.output.RegistrationLookup;
+import software.ulpgc.attendance.directory.infrastructure.HttpRegistrationLookup;
+import software.ulpgc.attendance.directory.infrastructure.HttpRegistrationLookup.Directory;
 import software.ulpgc.attendance.schedule.application.domain.model.WorkSchedule;
+import software.ulpgc.attendance.schedule.application.usecases.AssignmentCatalog;
 import software.ulpgc.attendance.schedule.application.usecases.ScheduleCatalog;
+import software.ulpgc.attendance.schedule.infrastructure.adapters.input.AssignmentApi;
 import software.ulpgc.attendance.schedule.infrastructure.adapters.input.ScheduleApi;
+import software.ulpgc.attendance.schedule.infrastructure.adapters.output.ScheduleDatabase;
+import software.ulpgc.attendance.schedule.infrastructure.adapters.output.SqliteAssignmentRepository;
 import software.ulpgc.attendance.schedule.infrastructure.adapters.output.SqliteScheduleRepository;
 
 import java.io.IOException;
+import java.net.URI;
+import java.net.http.HttpClient;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.DayOfWeek;
 import java.time.DateTimeException;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.ZoneId;
@@ -55,12 +65,43 @@ public final class Main {
             if (port < 1 || port > 65535)
                 throw new IllegalArgumentException("Port must be between 1 and 65535");
             String token = System.getenv("ATTENDANCE_ADMIN_TOKEN");
-            var schedules = new ScheduleCatalog(SqliteScheduleRepository.open(Path.of(database)), Clock.systemUTC());
-            new ScheduleApi(schedules, token).createServer().start("127.0.0.1", port);
+            var storage = ScheduleDatabase.open(Path.of(database));
+            Clock clock = Clock.systemUTC();
+            var schedules = new ScheduleCatalog(new SqliteScheduleRepository(storage), clock);
+            var api = new ScheduleApi(schedules, token);
+            var http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
+            try {
+                var employees = directory(http, Directory.EMPLOYEES, "ATTENDANCE_EMPLOYEE_SERVICE_URL",
+                        "http://127.0.0.1:8081", "ATTENDANCE_EMPLOYEE_API_TOKEN");
+                var buildings = directory(http, Directory.BUILDINGS, "ATTENDANCE_BUILDING_SERVICE_URL",
+                        "http://127.0.0.1:8083", "ATTENDANCE_BUILDING_API_TOKEN");
+                var assignments = new AssignmentApi(new AssignmentCatalog(new SqliteAssignmentRepository(storage),
+                        schedules, employees, buildings, clock));
+                api.createServer(config -> {
+                    assignments.registerRoutes(config);
+                    config.events.serverStopped(http::close);
+                }).start("127.0.0.1", port);
+            } catch (RuntimeException e) {
+                http.close();
+                throw e;
+            }
         } catch (IOException | IllegalArgumentException e) {
             System.err.println("Could not start attendance service: " + e.getMessage());
             System.exit(1);
         }
+    }
+
+    private static RegistrationLookup directory(HttpClient http, Directory kind, String urlVariable,
+                                                String defaultUrl, String tokenVariable) {
+        String token = System.getenv(tokenVariable);
+        if (token == null || token.isBlank())
+            return id -> { throw new IOException("Set " + tokenVariable + " to enable assignments"); };
+        URI url = URI.create(System.getenv().getOrDefault(urlVariable, defaultUrl));
+        if (!("http".equalsIgnoreCase(url.getScheme()) || "https".equalsIgnoreCase(url.getScheme()))
+                || url.getHost() == null || url.getPort() == 0 || url.getPort() > 65535
+                || url.getRawUserInfo() != null || url.getRawQuery() != null || url.getRawFragment() != null)
+            throw new IllegalArgumentException(urlVariable + " must be an HTTP or HTTPS base URL");
+        return new HttpRegistrationLookup(http, kind, url, token, tokenVariable);
     }
 
     private static List<WorkSchedule> hotelSchedules(ZoneId zone) {

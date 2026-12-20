@@ -1,16 +1,13 @@
 package software.ulpgc.attendance.schedule.infrastructure.adapters.output;
 
-import org.sqlite.SQLiteConfig;
 import software.ulpgc.attendance.schedule.application.domain.model.ScheduleVersion;
 import software.ulpgc.attendance.schedule.application.domain.model.WorkPeriod;
 import software.ulpgc.attendance.schedule.application.domain.model.WorkSchedule;
 import software.ulpgc.attendance.schedule.application.ports.output.ScheduleRepository;
 
 import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Connection;
-import java.sql.DriverManager;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.DateTimeException;
@@ -27,30 +24,19 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 
 public final class SqliteScheduleRepository implements ScheduleRepository {
-    private final String url;
-    private final SQLiteConfig settings;
+    private final ScheduleDatabase database;
 
-    private SqliteScheduleRepository(Path database) {
-        url = "jdbc:sqlite:" + database.toUri().toASCIIString();
-        settings = new SQLiteConfig();
-        settings.enforceForeignKeys(true);
-        settings.setBusyTimeout(5000);
-        settings.setTransactionMode(SQLiteConfig.TransactionMode.IMMEDIATE);
+    public SqliteScheduleRepository(ScheduleDatabase database) {
+        this.database = database;
     }
 
     public static SqliteScheduleRepository open(Path path) throws IOException {
-        Path database = path.toAbsolutePath().normalize();
-        if (database.getParent() == null || Files.isDirectory(database))
-            throw new IOException("Expected a schedule database file");
-        Files.createDirectories(database.getParent());
-        var repository = new SqliteScheduleRepository(database);
-        repository.inTransaction(ScheduleSchema::initialize);
-        return repository;
+        return new SqliteScheduleRepository(ScheduleDatabase.open(path));
     }
 
     @Override
     public void append(ScheduleVersion version) throws IOException {
-        inTransaction(connection -> {
+        database.inTransaction(connection -> {
             int current = latestVersion(connection, version.id());
             if (current == 0 && version.version() > 1)
                 throw new ScheduleNotFoundException();
@@ -69,7 +55,7 @@ public final class SqliteScheduleRepository implements ScheduleRepository {
                 """;
         String sql = selection + (id.isPresent() ? "WHERE schedule_id = ? " : "")
                 + "ORDER BY schedule_id, version";
-        try (var connection = connect(); var statement = connection.prepareStatement(sql)) {
+        try (var connection = database.connect(); var statement = connection.prepareStatement(sql)) {
             if (id.isPresent())
                 statement.setString(1, id.get().toString());
             try (var rows = statement.executeQuery()) {
@@ -80,29 +66,6 @@ public final class SqliteScheduleRepository implements ScheduleRepository {
             }
         } catch (SQLException | IllegalArgumentException | DateTimeException e) {
             throw new IOException("Could not read schedule versions", e);
-        }
-    }
-
-    private Connection connect() throws SQLException {
-        return DriverManager.getConnection(url, settings.toProperties());
-    }
-
-    private void inTransaction(Write operation) throws IOException {
-        try (var connection = connect()) {
-            connection.setAutoCommit(false);
-            try {
-                operation.run(connection);
-                connection.commit();
-            } catch (SQLException | RuntimeException e) {
-                try {
-                    connection.rollback();
-                } catch (SQLException rollbackError) {
-                    e.addSuppressed(rollbackError);
-                }
-                throw e;
-            }
-        } catch (SQLException e) {
-            throw new IOException("Could not update the SQLite schedule database", e);
         }
     }
 
@@ -151,7 +114,7 @@ public final class SqliteScheduleRepository implements ScheduleRepository {
         }
     }
 
-    private static ScheduleVersion readVersion(Connection connection, ResultSet row) throws SQLException {
+    static ScheduleVersion readVersion(Connection connection, ResultSet row) throws SQLException {
         UUID id = UUID.fromString(row.getString("schedule_id"));
         int version = row.getInt("version");
         Set<DayOfWeek> days = Arrays.stream(row.getString("working_days").split(","))
@@ -178,8 +141,4 @@ public final class SqliteScheduleRepository implements ScheduleRepository {
         }
     }
 
-    @FunctionalInterface
-    private interface Write {
-        void run(Connection connection) throws SQLException;
-    }
 }

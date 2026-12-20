@@ -4,15 +4,36 @@ import java.sql.Connection;
 import java.sql.SQLException;
 
 final class ScheduleSchema {
-    private static final int VERSION = 1;
+    private static final int VERSION = 2;
 
     static void initialize(Connection connection) throws SQLException {
         int existing = version(connection);
         if (existing == VERSION)
             return;
-        if (existing != 0)
+        if (existing < 0 || existing > VERSION)
             throw new SQLException("Unsupported attendance database schema version " + existing);
+        if (existing == 0)
+            createScheduleTables(connection);
+        try (var statement = connection.createStatement()) {
+            statement.execute("""
+                    CREATE TABLE schedule_assignments (
+                        assignment_id TEXT PRIMARY KEY NOT NULL,
+                        employee_id TEXT NOT NULL,
+                        building_id TEXT NOT NULL,
+                        schedule_id TEXT NOT NULL,
+                        schedule_version INTEGER NOT NULL,
+                        valid_from TEXT NOT NULL,
+                        valid_to TEXT NOT NULL CHECK (valid_to >= valid_from),
+                        assigned_at TEXT NOT NULL,
+                        FOREIGN KEY (schedule_id, schedule_version) REFERENCES schedule_versions (schedule_id, version)
+                    )
+                    """);
+            statement.execute("CREATE INDEX assignment_by_employee_and_dates ON schedule_assignments (employee_id, valid_from, valid_to)");
+            statement.execute("PRAGMA user_version = " + VERSION);
+        }
+    }
 
+    private static void createScheduleTables(Connection connection) throws SQLException {
         try (var statement = connection.createStatement()) {
             statement.execute("""
                     CREATE TABLE schedule_versions (
@@ -37,7 +58,6 @@ final class ScheduleSchema {
                         FOREIGN KEY (schedule_id, version) REFERENCES schedule_versions (schedule_id, version)
                     )
                     """);
-            statement.execute("PRAGMA user_version = " + VERSION);
         }
     }
 

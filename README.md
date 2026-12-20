@@ -10,8 +10,8 @@ The Maven modules share an event model. Tracking validates simulated punches
 through the employee and building APIs, then prints JSON or sends it to
 ActiveMQ. Both APIs and their web administration apps are available locally.
 The storer consumes queued punches and writes them to the JSONL data lake.
-The attendance service models weekly hotel schedules and stores their versions
-in SQLite. The attendance interfaces are pending.
+The attendance service stores weekly hotel schedules and dated employee
+assignments in SQLite. The attendance interfaces are pending.
 
 | Module | Current contents | Intended responsibility |
 | --- | --- | --- |
@@ -23,7 +23,8 @@ in SQLite. The attendance interfaces are pending.
 | `building-admin` | Web page for listing, registering and deactivating buildings through a Java server. | Protected building administration application. |
 | `admin-web` | Shared HTTP server, API client and web resources for the two administration apps. | Library used by both apps. |
 | `storer` | ActiveMQ consumer, daily JSONL punch storage and the legacy text-log adapter. | Consume tracking messages and persist events. |
-| `attendance-service` | Weekly schedule model, protected schedule API and SQLite version history. | Manage schedules and calculate attendance. |
+| `attendance-service` | Protected API, SQLite schedule versions and dated employee assignments. | Manage schedules and calculate attendance. |
+| `directory-client` | Shared HTTP adapter for employee and building lookups. | Validate registration status from tracking and attendance. |
 
 `tracking-service` and `storer` both depend on `attendance-core`; neither depends
 on the other. Each administration app communicates with its own service
@@ -560,6 +561,45 @@ on an older version, the API returns `409 schedule_version_conflict`.
 Invalid inputs, unauthorized requests, unknown schedules or versions and
 storage failures return an error object with `code` and `message`.
 
+### Assign a schedule to an employee
+
+Start the employee and building services, then set
+`ATTENDANCE_EMPLOYEE_API_TOKEN` and `ATTENDANCE_BUILDING_API_TOKEN` in the
+attendance service environment to match their respective API tokens.
+The default directory addresses are `http://127.0.0.1:8081` and
+`http://127.0.0.1:8083`. Set `ATTENDANCE_EMPLOYEE_SERVICE_URL` and
+`ATTENDANCE_BUILDING_SERVICE_URL` if the directories run elsewhere.
+
+Use the attendance service bearer token for these requests.
+
+| Method and path | Request | Success |
+| --- | --- | --- |
+| `POST /api/assignments` | Employee ID, building ID, schedule ID, version and inclusive date bounds | `201` with the assignment and a `Location` header |
+| `GET /api/assignments` | Query parameters `employee`, `from` and `to` | `200` with assignments whose date ranges intersect the query |
+| `GET /api/assignments/{id}` | Assignment ID | `200` with the saved assignment |
+
+Use a registered active employee and building and a version returned by the
+schedule API. This example assigns version 1 for two work dates.
+
+```json
+{
+  "employee": "employee-001",
+  "building": "hotel-001",
+  "scheduleId": "c1bce99c-1ab3-4f4d-8fdc-5ffe585302e1",
+  "scheduleVersion": 1,
+  "from": "2026-12-14",
+  "to": "2026-12-15"
+}
+```
+
+Editing a schedule preserves the version used by existing assignments. An
+employee can have one assignment per local work date across buildings. A
+shift starting on the final assigned date may finish the following day. If
+it overlaps another assigned shift, the API returns `409 assignment_conflict`.
+Inactive registrations also return `409`, unknown registrations return
+`404` and an unavailable directory returns `503`. Existing SQLite databases
+are migrated on startup.
+
 ## Planned system architecture
 
 ```text
@@ -579,7 +619,7 @@ and Nginx routing remain pending.
 
 The final application must include three differentiated UI modules for attendance,
 history/incidence queries and schedule definition, in addition to employee/building
-administration. Domain work still includes dated schedule assignments,
+administration. Domain work still includes dated schedule exceptions,
 presence status, hours and deviations, and error handling.
 
 The final README will add actual startup commands/configuration, HTTP and message

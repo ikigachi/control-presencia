@@ -6,6 +6,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
 import com.google.gson.Strictness;
 import io.javalin.Javalin;
+import io.javalin.config.JavalinConfig;
 import io.javalin.http.Context;
 import io.javalin.http.UnauthorizedResponse;
 import software.ulpgc.attendance.schedule.application.domain.model.ScheduleVersion;
@@ -19,6 +20,7 @@ import java.security.MessageDigest;
 import java.time.DateTimeException;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Consumer;
 
 public final class ScheduleApi {
     private static final String SCHEDULES = "/api/schedules";
@@ -35,6 +37,10 @@ public final class ScheduleApi {
     }
 
     public Javalin createServer() {
+        return createServer(config -> { });
+    }
+
+    public Javalin createServer(Consumer<JavalinConfig> configureAssignments) {
         return Javalin.create(config -> {
             config.http.maxRequestSize = 16_384;
             config.routes.before(this::requireToken);
@@ -43,23 +49,24 @@ public final class ScheduleApi {
             config.routes.get(SCHEDULES, this::list);
             config.routes.get(SCHEDULES + "/{id}/versions/{version}", ctx -> respond(ctx, 200,
                     ScheduleJson.response(schedules.find(id(ctx.pathParam("id")), Integer.parseInt(ctx.pathParam("version"))))));
+            configureAssignments.accept(config);
 
             config.routes.exception(UnauthorizedResponse.class, (error, ctx) -> {
                 ctx.header("WWW-Authenticate", "Bearer");
                 respond(ctx, 401, new ErrorResponse("unauthorized", "A valid bearer token is required"));
             });
             config.routes.exception(JsonParseException.class, (error, ctx) ->
-                    respond(ctx, 400, new ErrorResponse("invalid_input", "Invalid schedule JSON")));
+                    respond(ctx, 400, new ErrorResponse("invalid_input", "Invalid request JSON")));
             config.routes.exception(IllegalArgumentException.class, (error, ctx) ->
                     respond(ctx, 400, new ErrorResponse("invalid_input", error.getMessage())));
             config.routes.exception(DateTimeException.class, (error, ctx) ->
-                    respond(ctx, 400, new ErrorResponse("invalid_input", "Invalid time or time zone")));
+                    respond(ctx, 400, new ErrorResponse("invalid_input", "Invalid date, time or time zone")));
             config.routes.exception(ScheduleNotFoundException.class, (error, ctx) ->
                     respond(ctx, 404, new ErrorResponse("schedule_not_found", error.getMessage())));
             config.routes.exception(ScheduleVersionConflictException.class, (error, ctx) ->
                     respond(ctx, 409, new ErrorResponse("schedule_version_conflict", error.getMessage())));
             config.routes.exception(IOException.class, (error, ctx) ->
-                    respond(ctx, 500, new ErrorResponse("storage_error", "Could not access schedule data")));
+                    respond(ctx, 500, new ErrorResponse("storage_error", "Could not access attendance data")));
         });
     }
 
@@ -86,7 +93,7 @@ public final class ScheduleApi {
         respond(ctx, 200, schedules.list(id).stream().map(ScheduleJson::response).toList());
     }
 
-    private static UUID id(String text) {
+    static UUID id(String text) {
         var id = UUID.fromString(text);
         if (!id.toString().equalsIgnoreCase(text))
             throw new IllegalArgumentException("Schedule id must be a UUID");
