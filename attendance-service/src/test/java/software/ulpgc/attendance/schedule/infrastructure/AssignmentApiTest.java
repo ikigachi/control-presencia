@@ -66,6 +66,7 @@ class AssignmentApiTest {
                 .create(schedule("Administration"));
         try (var connection = DriverManager.getConnection("jdbc:sqlite:" + database().toUri().toASCIIString());
              var statement = connection.createStatement()) {
+            statement.execute("DROP TABLE punch_decisions");
             statement.execute("DROP TABLE exception_periods");
             statement.execute("DROP TABLE schedule_exceptions");
             statement.execute("DROP TABLE schedule_assignments");

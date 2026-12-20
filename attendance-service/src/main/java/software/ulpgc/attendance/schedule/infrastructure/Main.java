@@ -1,6 +1,9 @@
 package software.ulpgc.attendance.schedule.infrastructure;
 
 import software.ulpgc.attendance.application.ports.output.RegistrationLookup;
+import software.ulpgc.attendance.archive.infrastructure.adapters.output.JsonlPunchReader;
+import software.ulpgc.attendance.decision.application.usecases.EvaluatePunch;
+import software.ulpgc.attendance.decision.application.usecases.ImportArchivedPunches;
 import software.ulpgc.attendance.directory.infrastructure.HttpRegistrationLookup;
 import software.ulpgc.attendance.directory.infrastructure.HttpRegistrationLookup.Directory;
 import software.ulpgc.attendance.schedule.application.domain.model.WorkSchedule;
@@ -11,6 +14,7 @@ import software.ulpgc.attendance.schedule.infrastructure.adapters.input.Schedule
 import software.ulpgc.attendance.schedule.infrastructure.adapters.input.ScheduleExceptionApi;
 import software.ulpgc.attendance.schedule.infrastructure.adapters.output.ScheduleDatabase;
 import software.ulpgc.attendance.schedule.infrastructure.adapters.output.SqliteAssignmentRepository;
+import software.ulpgc.attendance.schedule.infrastructure.adapters.output.SqlitePunchDecisions;
 import software.ulpgc.attendance.schedule.infrastructure.adapters.output.SqliteScheduleRepository;
 
 import java.io.IOException;
@@ -33,12 +37,16 @@ import static software.ulpgc.attendance.schedule.application.domain.model.WorkPe
 
 public final class Main {
     public static void main(String[] args) {
-        if (args.length == 3 && "serve".equals(args[0])) {
-            serve(args[1], args[2]);
+        if ((args.length == 3 || args.length == 4) && "serve".equals(args[0])) {
+            serve(args[1], args[2], args.length == 4 ? args[3] : null);
+            return;
+        }
+        if (args.length == 3 && "import".equals(args[0])) {
+            importOnce(args[1], args[2]);
             return;
         }
         if (args.length != 1) {
-            System.err.println("Usage: attendance-service <work-date YYYY-MM-DD> or attendance-service serve <port> <database>");
+            System.err.println("Usage: attendance-service <work-date YYYY-MM-DD>, serve <port> <database> [data-lake-path], or import <database> <data-lake-path>");
             System.exit(1);
             return;
         }
@@ -60,7 +68,7 @@ public final class Main {
         }
     }
 
-    private static void serve(String portArgument, String database) {
+    private static void serve(String portArgument, String database, String archive) {
         try {
             int port = Integer.parseInt(portArgument);
             if (port < 1 || port > 65535)
@@ -70,6 +78,7 @@ public final class Main {
             Clock clock = Clock.systemUTC();
             var schedules = new ScheduleCatalog(new SqliteScheduleRepository(storage), clock);
             var api = new ScheduleApi(schedules, token);
+            var worker = archive == null ? null : new PunchImportWorker(importer(storage, archive, clock));
             var http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
             try {
                 var employees = directory(http, Directory.EMPLOYEES, "ATTENDANCE_EMPLOYEE_SERVICE_URL",
@@ -81,9 +90,15 @@ public final class Main {
                 api.createServer(config -> {
                     new AssignmentApi(assignments).registerRoutes(config);
                     new ScheduleExceptionApi(assignments).registerRoutes(config);
+                    if (worker != null) {
+                        config.events.serverStarted(worker::start);
+                        config.events.serverStopping(worker::close);
+                    }
                     config.events.serverStopped(http::close);
                 }).start("127.0.0.1", port);
             } catch (RuntimeException e) {
+                if (worker != null)
+                    worker.close();
                 http.close();
                 throw e;
             }
@@ -91,6 +106,23 @@ public final class Main {
             System.err.println("Could not start attendance service: " + e.getMessage());
             System.exit(1);
         }
+    }
+
+    private static void importOnce(String database, String archive) {
+        try {
+            var storage = ScheduleDatabase.open(Path.of(database));
+            int imported = importer(storage, archive, Clock.systemUTC()).importAvailable();
+            System.out.println("Recorded punch decisions: " + imported);
+        } catch (IOException | DateTimeException | IllegalArgumentException e) {
+            System.err.println("Could not import punches: " + e.getMessage());
+            System.exit(1);
+        }
+    }
+
+    private static ImportArchivedPunches importer(ScheduleDatabase database, String path, Clock clock) {
+        var archive = new JsonlPunchReader(Path.of(path));
+        return new ImportArchivedPunches(archive::readContiguousPrefix, new SqlitePunchDecisions(database, clock),
+                new EvaluatePunch());
     }
 
     private static RegistrationLookup directory(HttpClient http, Directory kind, String urlVariable,

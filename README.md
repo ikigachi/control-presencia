@@ -11,7 +11,7 @@ through the employee and building APIs, then prints JSON or sends it to
 ActiveMQ. Both APIs and their web administration apps are available locally.
 The storer consumes queued punches and writes them to the JSONL data lake.
 The attendance service stores weekly hotel schedules, dated employee
-assignments and workday exceptions in SQLite. The attendance interfaces are pending.
+assignments, workday exceptions and imported punch decisions in SQLite.
 
 | Module | Current contents | Intended responsibility |
 | --- | --- | --- |
@@ -23,7 +23,8 @@ assignments and workday exceptions in SQLite. The attendance interfaces are pend
 | `building-admin` | Web page for listing, registering and deactivating buildings through a Java server. | Protected building administration application. |
 | `admin-web` | Shared HTTP server, API client and web resources for the two administration apps. | Library used by both apps. |
 | `storer` | ActiveMQ consumer, daily JSONL punch storage and the legacy text-log adapter. | Consume tracking messages and persist events. |
-| `attendance-service` | Protected API, SQLite schedule versions, employee assignments and dated exceptions. | Manage schedules and calculate attendance. |
+| `punch-archive` | Shared JSONL reader and writer for daily punch files. | Preserve captured punches and their order. |
+| `attendance-service` | Protected schedule API, SQLite calendars and archived punch decisions. | Manage schedules and calculate attendance. |
 | `directory-client` | Shared HTTP adapter for employee and building lookups. | Validate registration status from tracking and attendance. |
 
 `tracking-service` and `storer` both depend on `attendance-core`; neither depends
@@ -657,12 +658,36 @@ periods, including dated exceptions, and returns a decision.
   when applicable.
 
 Maven tests cover entry, exit, calendar changes, split gaps and overnight
-boundaries. Archive import and decision persistence are the next integrations.
+boundaries.
+
+### Import archived punches
+
+Configure employee assignments before importing punches. From the repository
+root, run one scan of the data lake with this command.
+
+```text
+java -jar attendance-service/target/attendance-service-1.0-SNAPSHOT.jar import attendance-service/data/schedules.sqlite datalake
+```
+
+For regular imports while the schedule API is running, append the data lake
+path to the existing server arguments.
+
+```text
+java -jar attendance-service/target/attendance-service-1.0-SNAPSHOT.jar serve 8086 attendance-service/data/schedules.sqlite datalake
+```
+
+The importer reads complete JSONL records in storage sequence order. A gap
+pauses the import at the last consecutive record until the missing event
+appears. SQLite keeps each event ID, relative file path, line number and
+decision, including its reason or assigned period. When the importer restarts,
+it checks the saved checkpoint and resumes after it. Use the same append-only
+data lake with that database.
 
 ## Planned system architecture
 
 ```text
 tracking-service -> ActiveMQ -> storer -> datalake
+datalake -> attendance-service -> SQLite
 employee-admin -> employee-service API
 building-admin -> building-service API
 ```
@@ -678,8 +703,8 @@ and Nginx routing remain pending.
 
 The final application must include three differentiated UI modules for attendance,
 history/incidence queries and schedule definition, in addition to employee/building
-administration. Domain work still includes importing punches and persisting
-decisions, presence status, hours and deviations, and error handling.
+administration. Domain work still includes presence status, hours and
+deviations, and query error handling.
 
 The final README will add actual startup commands/configuration, HTTP and message
 contracts, implemented architecture, fictional seed data, all three required

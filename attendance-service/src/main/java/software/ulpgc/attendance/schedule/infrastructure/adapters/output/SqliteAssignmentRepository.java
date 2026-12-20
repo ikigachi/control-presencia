@@ -94,7 +94,7 @@ public final class SqliteAssignmentRepository implements AssignmentRepository {
         }
     }
 
-    private static List<AssignmentCalendar> calendars(Connection connection, String employee) throws SQLException {
+    static List<AssignmentCalendar> calendars(Connection connection, String employee) throws SQLException {
         try (var statement = connection.prepareStatement(SELECTION + "WHERE a.employee_id = ?")) {
             statement.setString(1, employee);
             var calendars = new ArrayList<AssignmentCalendar>();

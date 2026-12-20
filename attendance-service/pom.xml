@@ -22,6 +22,10 @@
             <artifactId>directory-client</artifactId>
         </dependency>
         <dependency>
+            <groupId>software.ulpgc.attendance</groupId>
+            <artifactId>punch-archive</artifactId>
+        </dependency>
+        <dependency>
             <groupId>io.javalin</groupId>
             <artifactId>javalin</artifactId>
             <version>7.2.4</version>

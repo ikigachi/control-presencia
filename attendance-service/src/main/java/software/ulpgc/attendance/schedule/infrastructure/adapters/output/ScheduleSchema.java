@@ -4,7 +4,7 @@ import java.sql.Connection;
 import java.sql.SQLException;
 
 final class ScheduleSchema {
-    private static final int VERSION = 3;
+    private static final int VERSION = 4;
 
     static void initialize(Connection connection) throws SQLException {
         int existing = version(connection);
@@ -16,7 +16,9 @@ final class ScheduleSchema {
             createScheduleTables(connection);
         if (existing < 2)
             createAssignmentTables(connection);
-        createExceptionTables(connection);
+        if (existing < 3)
+            createExceptionTables(connection);
+        PunchDecisionSchema.create(connection);
         try (var statement = connection.createStatement()) {
             statement.execute("PRAGMA user_version = " + VERSION);
         }
