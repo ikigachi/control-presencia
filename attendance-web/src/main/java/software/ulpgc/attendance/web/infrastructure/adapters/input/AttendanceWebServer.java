@@ -30,6 +30,7 @@ public final class AttendanceWebServer implements AutoCloseable {
             "/punch-submission.js", "text/javascript; charset=UTF-8",
             "/attendance-notifications.js", "text/javascript; charset=UTF-8",
             "/web.js", "text/javascript; charset=UTF-8",
+            "/history.js", "text/javascript; charset=UTF-8",
             "/mediterranean-hotel.webp", "image/webp",
             "/icons.svg", "image/svg+xml");
 
@@ -83,7 +84,9 @@ public final class AttendanceWebServer implements AutoCloseable {
             switch (path) {
                 case "/", "/schedules" -> asset(exchange, "/index.html", "text/html; charset=UTF-8");
                 case "/clock" -> asset(exchange, "/clock.html", "text/html; charset=UTF-8");
+                case "/history" -> asset(exchange, "/history.html", "text/html; charset=UTF-8");
                 case "/api/schedules", "/api/assignments" -> forward(exchange, attendance, path, Methods.CREATE);
+                case "/api/attendance" -> forward(exchange, attendance, path, Methods.READ);
                 case "/api/employees", "/api/buildings" -> forward(exchange, directories.get(path), path, Methods.READ);
                 case "/api/punches" -> forward(exchange, tracking, path, Methods.QUEUE);
                 case "/api/punches/configuration" -> forward(exchange, tracking, path, Methods.READ);

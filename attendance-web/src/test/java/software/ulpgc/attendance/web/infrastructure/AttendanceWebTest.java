@@ -22,6 +22,16 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.jupiter.api.Assertions.*;
 
 class AttendanceWebTest {
+    @Test
+    void forwardsProtectedHistoryFiltersAsAReadOnlyRequest() throws Exception {
+        assertEquals(401, send(request("/history", false).GET().build()).statusCode());
+        assertTrue(send(request("/history", true).GET().build()).body().contains("Attendance history"));
+        String query = "/api/attendance?from=2026-12-01&to=2026-12-14&employee=employee-001&incidentsOnly=true";
+        assertEquals(200, send(request(query, true).GET().build()).statusCode());
+        assertEquals(query, forwardedTarget.get());
+        assertEquals(405, postAt("/api/attendance", "{}").statusCode());
+    }
+
     private static final String TOKEN = "schedule-api-test-token";
     private static final String PASSWORD = "schedule-web-test-password";
     private static final String DIRECTORY_TOKEN = "directory-test-token";

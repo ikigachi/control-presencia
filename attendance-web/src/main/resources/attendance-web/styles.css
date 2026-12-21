@@ -355,6 +355,20 @@ legend { padding: 0 .25rem; font-weight: 700; }
 .recent-punches li { display: grid; gap: .2rem; padding: .65rem 0; border-top: 1px solid var(--line); }
 .recent-punches .subtle { margin: 0; font-size: .86rem; }
 
+.history-filters { display: flex; flex-wrap: wrap; align-items: end; gap: .75rem; padding: 0; }
+.history-filters label:first-child { flex: 1 1 10rem; }
+.history-results { display: grid; }
+.history-day h2 { overflow-wrap: anywhere; }
+.history-totals { display: flex; flex-wrap: wrap; gap: .7rem; margin: .85rem 0; }
+.history-metric { min-width: 7rem; padding: .55rem .85rem; border-radius: .65rem; background: #f6e5d8; }
+.history-totals dt { color: var(--muted); font-size: .85rem; font-weight: 650; }
+.history-totals dd { margin: .14rem 0 0; font-weight: 720; font-variant-numeric: tabular-nums; }
+.history-period { margin-top: .75rem; padding: .75rem; border: 1px solid var(--line); border-radius: .75rem; }
+.history-period h3 { margin: 0; font-size: .98rem; }
+.history-period .history-totals { gap: .85rem 2rem; }
+.incidence-list { display: flex; flex-wrap: wrap; gap: .35rem; padding: 0; margin: 0; list-style: none; }
+.incidence { padding: .27rem .54rem; border-radius: .5rem; color: #682c20; background: #fae5d6; font-size: .88rem; font-weight: 650; }
+
 .visually-hidden {
     position: absolute;
     width: 1px;

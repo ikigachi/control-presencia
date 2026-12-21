@@ -856,6 +856,14 @@ An accepted decision updates the presence lookup and the page's recent
 punches. A rejected decision shows its reason. The service tokens remain in
 Java, and the tracking device supplies the building and captured timestamp.
 
+### View attendance history
+
+Open [History](http://127.0.0.1:8087/history) and choose an inclusive date range.
+Enter an employee ID to restrict the search or select **Incidents only** to keep
+days with a finding. Daily results include expected, worked and signed deviation
+minutes. Each period shows its status and accepted punches in UTC. An incomplete
+day is marked provisional.
+
 ## Planned system architecture
 
 ```text
@@ -878,8 +886,8 @@ and serves the history and presence queries. Nginx routing remains pending.
 
 The final application must include web pages for attendance, history and
 incidence queries, and schedule definition alongside employee and building
-administration. The schedule, assignment, exception and clock-in workflows
-are available. The history page remains to be connected.
+administration. The schedule, assignment, exception, clock-in and history
+workflows are available.
 
 The final README will add actual startup commands/configuration, HTTP and message
 contracts, implemented architecture, fictional seed data, all three required

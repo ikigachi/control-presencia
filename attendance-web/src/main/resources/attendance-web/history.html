@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Attendance history | Hotel Staff</title>
+    <link rel="stylesheet" href="/styles.css">
+    <script type="module" src="/history.js"></script>
+</head>
+<body>
+    <aside class="sidebar">
+        <a class="brand" href="/schedules">
+            <svg class="brand-mark" aria-hidden="true"><use href="/icons.svg#hotel"></use></svg>
+            <span>Hotel Staff</span>
+        </a>
+        <nav class="navigation" aria-label="Attendance">
+            <a class="nav-item" href="/clock"><svg aria-hidden="true"><use href="/icons.svg#clock"></use></svg>Clock In/Out</a>
+            <a class="nav-item" href="/history" aria-current="page"><svg aria-hidden="true"><use href="/icons.svg#history"></use></svg>History</a>
+            <a class="nav-item" href="/schedules"><svg aria-hidden="true"><use href="/icons.svg#calendar"></use></svg>Schedules</a>
+        </nav>
+        <svg class="sidebar-sprig" aria-hidden="true"><use href="/icons.svg#sprig"></use></svg>
+    </aside>
+    <main>
+        <header class="page-header">
+            <img class="hotel-illustration" src="/mediterranean-hotel.webp" alt="">
+            <h1>Attendance history</h1>
+        </header>
+        <section class="schedule-panel" aria-label="Search attendance">
+            <form class="history-filters" id="history-filters">
+                <label>Employee ID<input name="employee" autocomplete="off" placeholder="All employees"></label>
+                <label>From<input type="date" name="from" required></label>
+                <label>To<input type="date" name="to" required></label>
+                <label class="next-day-option"><input type="checkbox" name="incidentsOnly">Incidents only</label>
+                <button class="primary-button" type="submit">Search history</button>
+            </form>
+            <p id="history-feedback" role="status" hidden></p>
+        </section>
+        <section id="history-results" class="history-results" aria-label="Attendance results"></section>
+    </main>
+</body>
+</html>
