@@ -2,7 +2,7 @@
 set -euo pipefail
 
 project="hotel-compose-$(cat /proc/sys/kernel/random/uuid)"
-compose=(docker compose --project-name "$project" --env-file .env.example -f compose.yaml -f compose.apps.yaml)
+compose=(docker compose --project-name "$project" --env-file .env.example -f compose.yaml -f compose.apps.yaml -f compose.discovery.yaml)
 export ACTIVEMQ_CONNECTION_PASSWORD="$(cat /proc/sys/kernel/random/uuid)"
 export ACTIVEMQ_WEB_PASSWORD="$(cat /proc/sys/kernel/random/uuid)"
 export ATTENDANCE_ADMIN_TOKEN="$(cat /proc/sys/kernel/random/uuid)"
@@ -51,7 +51,7 @@ register() {
 
 "${compose[@]}" config --quiet
 "${compose[@]}" build employee-service
-"${compose[@]}" up -d --no-build
+"${compose[@]}" up -d --no-build --wait --wait-timeout 90
 web="http://$("${compose[@]}" port attendance-web 8087)"
 employees="http://$("${compose[@]}" port employee-admin 8082)"
 buildings="http://$("${compose[@]}" port building-admin 8084)"
@@ -66,4 +66,8 @@ request -H 'X-Attendance-Request: schedules' -H 'Content-Type: application/json'
 await_response "$employees/" 'Compose Employee' >/dev/null
 await_response "$buildings/" 'Compose Hotel' >/dev/null
 await_response "$web/api/schedules" 'Compose schedule' >/dev/null
+catalog=$("${compose[@]}" exec -T consul consul catalog services)
+for service in attendance-web employee-admin building-admin; do
+    grep -Fxq "$service" <<< "$catalog"
+done
 printf 'Compose started the applications and preserved directory records and schedules after recreation.\n'

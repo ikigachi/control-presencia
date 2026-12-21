@@ -1,0 +1,27 @@
+{
+  "recursors": ["127.0.0.11"],
+  "dns_config": {
+    "only_passing": true,
+    "recursor_timeout": "1s"
+  },
+  "services": [
+    {
+      "name": "attendance-web",
+      "address": "attendance-web",
+      "port": 8087,
+      "check": {"tcp": "attendance-web:8087", "interval": "3s", "timeout": "1s"}
+    },
+    {
+      "name": "employee-admin",
+      "address": "employee-admin",
+      "port": 8082,
+      "check": {"tcp": "employee-admin:8082", "interval": "3s", "timeout": "1s"}
+    },
+    {
+      "name": "building-admin",
+      "address": "building-admin",
+      "port": 8084,
+      "check": {"tcp": "building-admin:8084", "interval": "3s", "timeout": "1s"}
+    }
+  ]
+}

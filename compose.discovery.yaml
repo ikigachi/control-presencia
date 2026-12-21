@@ -1,0 +1,11 @@
+services:
+  consul:
+    image: hashicorp/consul:1.22.7
+    command: ["agent", "-dev", "-client=0.0.0.0", "-config-dir=/consul/config"]
+    volumes:
+      - ./ops/compose/consul.json:/consul/config/hotel.json:ro
+    healthcheck:
+      test: ["CMD", "consul", "members"]
+      interval: 3s
+      timeout: 2s
+      retries: 12

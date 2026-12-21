@@ -918,6 +918,12 @@ to the archive. The attendance importer mounts it read-only. Stop the
 stack with `docker compose -f compose.yaml -f compose.apps.yaml down`.
 [Docker Compose startup and dependency conditions](https://docs.docker.com/compose/how-tos/startup-order)
 
+Include `-f compose.discovery.yaml` after the two Compose files to start the
+local Consul agent. It checks TCP reachability for the three web applications.
+The DNS catalog advertises passing services and resolves their Compose names
+through Docker DNS. Consul's API and DNS ports are available inside the
+Compose network. [Consul service discovery on Docker](https://developer.hashicorp.com/consul/docs/discover/docker)
+
 ## Remaining delivery requirements
 
 The final application must include web pages for attendance, history and
