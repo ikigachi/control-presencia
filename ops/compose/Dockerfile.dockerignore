@@ -1,0 +1,9 @@
+**
+!employee-service/target/employee-service-1.0-SNAPSHOT-app.jar
+!building-service/target/building-service-1.0-SNAPSHOT-app.jar
+!employee-admin/target/employee-admin-1.0-SNAPSHOT-app.jar
+!building-admin/target/building-admin-1.0-SNAPSHOT-app.jar
+!tracking-service/target/tracking-service-1.0-SNAPSHOT-app.jar
+!storer/target/storer-1.0-SNAPSHOT-app.jar
+!attendance-service/target/attendance-service-1.0-SNAPSHOT.jar
+!attendance-web/target/attendance-web-1.0-SNAPSHOT.jar

@@ -1,0 +1,10 @@
+{
+  "building": "hotel-001",
+  "source": "lobby-01",
+  "employeeServiceUrl": "http://employee-service:8081",
+  "buildingServiceUrl": "http://building-service:8083",
+  "broker": {
+    "url": "tcp://broker:61616",
+    "queue": "attendance.punches"
+  }
+}

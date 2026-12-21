@@ -23,7 +23,7 @@ public class Main {
             EmployeeDirectory employees = new EmployeeDirectory(
                     new JsonEmployeeRepository(Path.of(args[1])), Clock.systemUTC());
             new EmployeeApi(employees, System.getenv("ATTENDANCE_ADMIN_TOKEN"))
-                    .createServer().start("127.0.0.1", port);
+                    .createServer().start(System.getenv().getOrDefault("ATTENDANCE_BIND_HOST", "127.0.0.1"), port);
         } catch (IOException | IllegalArgumentException e) {
             System.err.println("Could not start employee service: " + e.getMessage());
             System.exit(1);

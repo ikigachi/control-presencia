@@ -82,7 +82,9 @@ public class Main {
                 var submissions = new SubmitWebPunch(registration, SqlitePunchSubmissions.open(database));
                 var api = new TrackingHttpApi(submissions, clock, configuration.building(), configuration.source(),
                         environment.apply("TRACKING_SUBMISSION_TOKEN"));
-                api.createServer(config -> config.events.serverStopped(http::close)).start("127.0.0.1", port);
+                String host = environment.apply("ATTENDANCE_BIND_HOST");
+                api.createServer(config -> config.events.serverStopped(http::close))
+                        .start(host == null ? "127.0.0.1" : host, port);
             } catch (IOException | RuntimeException e) {
                 http.close();
                 throw e;

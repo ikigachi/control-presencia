@@ -23,7 +23,8 @@ public class AdminApplication {
         AdminServer admin = null;
         try {
             var client = new HttpDirectoryClient(directory, http, configuration.serviceUrl(), configuration.apiToken());
-            admin = new AdminServer(directory, client, configuration.webPassword(), configuration.port());
+            String host = System.getenv().getOrDefault("ATTENDANCE_BIND_HOST", "127.0.0.1");
+            admin = new AdminServer(directory, client, configuration.webPassword(), host, configuration.port());
             admin.start();
             AdminServer runningServer = admin;
             Runtime.getRuntime().addShutdownHook(new Thread(() -> stop(runningServer, http)));

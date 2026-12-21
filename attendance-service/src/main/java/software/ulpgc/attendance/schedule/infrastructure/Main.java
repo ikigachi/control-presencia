@@ -117,7 +117,7 @@ public final class Main {
                         config.events.serverStopping(worker::close);
                     }
                     config.events.serverStopped(http::close);
-                }).start("127.0.0.1", port);
+                }).start(System.getenv().getOrDefault("ATTENDANCE_BIND_HOST", "127.0.0.1"), port);
             } catch (RuntimeException e) {
                 if (worker != null)
                     worker.close();

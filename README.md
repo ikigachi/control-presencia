@@ -893,6 +893,31 @@ Compose. Tracking publishes validated punches to the queue and the storer
 archives them. The attendance service stores schedule versions and decisions
 and serves the history and presence queries. Nginx routing remains pending.
 
+## Run the application stack in Docker Compose
+
+Fill in the token and password placeholders from `.env.example` in your
+local `.env`. Package the Java modules, build the shared runtime image and
+start the Compose applications.
+
+```powershell
+mvn -B package
+docker compose -f compose.yaml -f compose.apps.yaml build employee-service
+docker compose -f compose.yaml -f compose.apps.yaml up -d --no-build
+```
+
+Open [attendance](http://127.0.0.1:8087/schedules),
+[employee administration](http://127.0.0.1:8082/) or
+[building administration](http://127.0.0.1:8084/) and sign in as `admin`
+using `ATTENDANCE_ADMIN_WEB_PASSWORD`. Service-to-service calls use Compose
+names. The tracking configuration uses `hotel-001`. Register it and a
+fictional employee before creating an assignment or submitting a punch.
+
+Named volumes keep directory records, tracking submissions, the attendance
+database and the archive across container recreation. The storer can write
+to the archive. The attendance importer mounts it read-only. Stop the
+stack with `docker compose -f compose.yaml -f compose.apps.yaml down`.
+[Docker Compose startup and dependency conditions](https://docs.docker.com/compose/how-tos/startup-order)
+
 ## Remaining delivery requirements
 
 The final application must include web pages for attendance, history and

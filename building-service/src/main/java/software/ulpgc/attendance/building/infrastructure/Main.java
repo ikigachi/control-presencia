@@ -23,7 +23,7 @@ public class Main {
             BuildingDirectory buildings = new BuildingDirectory(
                     new JsonBuildingRepository(Path.of(args[1])), Clock.systemUTC());
             new BuildingApi(buildings, System.getenv("ATTENDANCE_ADMIN_TOKEN"))
-                    .createServer().start("127.0.0.1", port);
+                    .createServer().start(System.getenv().getOrDefault("ATTENDANCE_BIND_HOST", "127.0.0.1"), port);
         } catch (IOException | IllegalArgumentException e) {
             System.err.println("Could not start building service: " + e.getMessage());
             System.exit(1);

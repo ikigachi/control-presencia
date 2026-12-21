@@ -18,6 +18,10 @@ public class AdminServer implements AutoCloseable {
     private final ExecutorService requests;
 
     public AdminServer(AdminDirectory directory, DirectoryClient client, String password, int port) throws IOException {
+        this(directory, client, password, "127.0.0.1", port);
+    }
+
+    public AdminServer(AdminDirectory directory, DirectoryClient client, String password, String host, int port) throws IOException {
         if (password == null || password.isBlank())
             throw new IllegalArgumentException("ATTENDANCE_ADMIN_WEB_PASSWORD must be set");
 
@@ -26,7 +30,7 @@ public class AdminServer implements AutoCloseable {
         var page = new AdminPage(directory, resources);
         var controller = new AdminController(directory, client, page, UUID.randomUUID().toString());
         var handler = new AdminHandler(directory, controller, resources);
-        server = HttpServer.create(new InetSocketAddress("127.0.0.1", port), 0);
+        server = HttpServer.create(new InetSocketAddress(host, port), 0);
         requests = Executors.newFixedThreadPool(4);
         server.setExecutor(requests);
         server.createContext("/", handler).setAuthenticator(new BasicAuthenticator(

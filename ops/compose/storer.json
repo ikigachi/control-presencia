@@ -1,0 +1,5 @@
+{
+  "brokerUrl": "tcp://broker:61616",
+  "queue": "attendance.punches",
+  "dataLakeRoot": "/lake"
+}

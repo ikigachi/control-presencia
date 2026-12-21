@@ -33,8 +33,9 @@ public final class Main {
             if (token == null || token.isBlank())
                 throw new IllegalArgumentException("ATTENDANCE_ADMIN_TOKEN must be set");
             var attendance = new HttpJsonClient(http, serviceUrl, token);
+            String host = System.getenv().getOrDefault("ATTENDANCE_BIND_HOST", "127.0.0.1");
             var server = new AttendanceWebServer(attendance, tracking(http), directories(http),
-                    System.getenv("ATTENDANCE_ADMIN_WEB_PASSWORD"), port);
+                    System.getenv("ATTENDANCE_ADMIN_WEB_PASSWORD"), host, port);
             Runtime.getRuntime().addShutdownHook(new Thread(() -> {
                 server.close();
                 http.close();

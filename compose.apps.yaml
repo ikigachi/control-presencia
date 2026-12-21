@@ -1,0 +1,116 @@
+x-java: &java
+  image: "${COMPOSE_PROJECT_NAME:-control-presencia}-java:local"
+  pull_policy: never
+
+x-bind: &bind
+  ATTENDANCE_BIND_HOST: "0.0.0.0"
+
+x-directory-clients: &directory-clients
+  ATTENDANCE_EMPLOYEE_SERVICE_URL: http://employee-service:8081
+  ATTENDANCE_BUILDING_SERVICE_URL: http://building-service:8083
+  ATTENDANCE_EMPLOYEE_API_TOKEN: ${ATTENDANCE_EMPLOYEE_API_TOKEN:?Set the employee API token}
+  ATTENDANCE_BUILDING_API_TOKEN: ${ATTENDANCE_BUILDING_API_TOKEN:?Set the building API token}
+
+x-broker-client: &broker-client
+  ACTIVEMQ_CONNECTION_USER: ${ACTIVEMQ_CONNECTION_USER:?Set the broker username}
+  ACTIVEMQ_CONNECTION_PASSWORD: ${ACTIVEMQ_CONNECTION_PASSWORD:?Set the broker password}
+
+services:
+  employee-service:
+    <<: *java
+    build:
+      context: .
+      dockerfile: ops/compose/Dockerfile
+    command: ["employee-service.jar", "8081", "/data/employees.json"]
+    environment:
+      <<: *bind
+      ATTENDANCE_ADMIN_TOKEN: ${ATTENDANCE_EMPLOYEE_API_TOKEN:?Set the employee API token}
+    volumes: [employee-data:/data]
+
+  building-service:
+    <<: *java
+    command: ["building-service.jar", "8083", "/data/buildings.json"]
+    environment:
+      <<: *bind
+      ATTENDANCE_ADMIN_TOKEN: ${ATTENDANCE_BUILDING_API_TOKEN:?Set the building API token}
+    volumes: [building-data:/data]
+
+  tracking-service:
+    <<: *java
+    command: ["tracking-service.jar", "serve", "8085", "/config/tracking.json", "/data/submissions.sqlite"]
+    depends_on:
+      broker:
+        condition: service_healthy
+      employee-service:
+        condition: service_started
+      building-service:
+        condition: service_started
+    environment:
+      <<: [*bind, *broker-client]
+      TRACKING_SUBMISSION_TOKEN: ${TRACKING_SUBMISSION_TOKEN:?Set the tracking token}
+      TRACKING_EMPLOYEE_API_TOKEN: ${ATTENDANCE_EMPLOYEE_API_TOKEN:?Set the employee API token}
+      TRACKING_BUILDING_API_TOKEN: ${ATTENDANCE_BUILDING_API_TOKEN:?Set the building API token}
+    volumes:
+      - tracking-data:/data
+      - ./ops/compose/tracking.json:/config/tracking.json:ro
+
+  storer:
+    <<: *java
+    command: ["storer.jar", "/config/storer.json"]
+    depends_on:
+      broker:
+        condition: service_healthy
+    environment: *broker-client
+    volumes:
+      - lake:/lake
+      - ./ops/compose/storer.json:/config/storer.json:ro
+
+  attendance-service:
+    <<: *java
+    command: ["attendance-service.jar", "serve", "8086", "/data/schedules.sqlite", "/lake"]
+    depends_on: [employee-service, building-service]
+    environment:
+      <<: [*bind, *directory-clients]
+      ATTENDANCE_ADMIN_TOKEN: ${ATTENDANCE_ADMIN_TOKEN:?Set the attendance API token}
+    volumes:
+      - attendance-data:/data
+      - lake:/lake:ro
+
+  attendance-web:
+    <<: *java
+    command: ["attendance-web.jar", "http://attendance-service:8086", "8087"]
+    depends_on: [attendance-service, tracking-service]
+    environment:
+      <<: [*bind, *directory-clients]
+      ATTENDANCE_ADMIN_TOKEN: ${ATTENDANCE_ADMIN_TOKEN:?Set the attendance API token}
+      ATTENDANCE_ADMIN_WEB_PASSWORD: ${ATTENDANCE_ADMIN_WEB_PASSWORD:?Set the web password}
+      ATTENDANCE_TRACKING_SERVICE_URL: http://tracking-service:8085
+      TRACKING_SUBMISSION_TOKEN: ${TRACKING_SUBMISSION_TOKEN:?Set the tracking token}
+    ports: ["127.0.0.1:${ATTENDANCE_WEB_PORT:-8087}:8087"]
+
+  employee-admin:
+    <<: *java
+    command: ["employee-admin.jar", "http://employee-service:8081", "8082"]
+    depends_on: [employee-service]
+    environment:
+      <<: *bind
+      ATTENDANCE_ADMIN_TOKEN: ${ATTENDANCE_EMPLOYEE_API_TOKEN:?Set the employee API token}
+      ATTENDANCE_ADMIN_WEB_PASSWORD: ${ATTENDANCE_ADMIN_WEB_PASSWORD:?Set the web password}
+    ports: ["127.0.0.1:${EMPLOYEE_ADMIN_PORT:-8082}:8082"]
+
+  building-admin:
+    <<: *java
+    command: ["building-admin.jar", "http://building-service:8083", "8084"]
+    depends_on: [building-service]
+    environment:
+      <<: *bind
+      ATTENDANCE_ADMIN_TOKEN: ${ATTENDANCE_BUILDING_API_TOKEN:?Set the building API token}
+      ATTENDANCE_ADMIN_WEB_PASSWORD: ${ATTENDANCE_ADMIN_WEB_PASSWORD:?Set the web password}
+    ports: ["127.0.0.1:${BUILDING_ADMIN_PORT:-8084}:8084"]
+
+volumes:
+  employee-data:
+  building-data:
+  tracking-data:
+  attendance-data:
+  lake:

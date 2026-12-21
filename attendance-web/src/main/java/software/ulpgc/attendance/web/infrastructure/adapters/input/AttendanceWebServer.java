@@ -44,13 +44,18 @@ public final class AttendanceWebServer implements AutoCloseable {
 
     public AttendanceWebServer(HttpJsonClient attendance, HttpJsonClient tracking, Map<String, HttpJsonClient> directories,
                                String password, int port) throws IOException {
+        this(attendance, tracking, directories, password, "127.0.0.1", port);
+    }
+
+    public AttendanceWebServer(HttpJsonClient attendance, HttpJsonClient tracking, Map<String, HttpJsonClient> directories,
+                               String password, String host, int port) throws IOException {
         if (password == null || password.isBlank())
             throw new IllegalArgumentException("ATTENDANCE_ADMIN_WEB_PASSWORD must be set");
         this.attendance = attendance;
         this.tracking = tracking;
         this.directories = Map.copyOf(directories);
         var expected = password.getBytes(UTF_8);
-        server = HttpServer.create(new InetSocketAddress("127.0.0.1", port), 0);
+        server = HttpServer.create(new InetSocketAddress(host, port), 0);
         requests = Executors.newVirtualThreadPerTaskExecutor();
         server.setExecutor(requests);
         server.createContext("/", this::handle).setAuthenticator(new BasicAuthenticator("Hotel Staff", UTF_8) {
