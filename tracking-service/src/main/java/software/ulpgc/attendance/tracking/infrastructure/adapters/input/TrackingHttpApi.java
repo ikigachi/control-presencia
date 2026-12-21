@@ -51,6 +51,8 @@ public final class TrackingHttpApi {
             config.http.maxRequestSize = 4096;
             config.routes.before(this::requireToken);
             config.routes.post("/api/punches", this::submit);
+            config.routes.get("/api/punches/configuration", ctx ->
+                    respond(ctx, 200, new CaptureConfiguration(building)));
             config.routes.exception(UnauthorizedResponse.class, (error, ctx) -> {
                 ctx.header("WWW-Authenticate", "Bearer");
                 respond(ctx, 401, new ErrorResponse("unauthorized", "A valid bearer token is required"));
@@ -125,6 +127,9 @@ public final class TrackingHttpApi {
     }
 
     private record QueuedResponse(UUID eventId, String status) {
+    }
+
+    private record CaptureConfiguration(String building) {
     }
 
     private record ErrorResponse(String code, String message) {

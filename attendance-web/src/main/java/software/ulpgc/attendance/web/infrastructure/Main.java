@@ -33,7 +33,7 @@ public final class Main {
             if (token == null || token.isBlank())
                 throw new IllegalArgumentException("ATTENDANCE_ADMIN_TOKEN must be set");
             var attendance = new HttpJsonClient(http, serviceUrl, token);
-            var server = new AttendanceWebServer(attendance, directories(http),
+            var server = new AttendanceWebServer(attendance, tracking(http), directories(http),
                     System.getenv("ATTENDANCE_ADMIN_WEB_PASSWORD"), port);
             Runtime.getRuntime().addShutdownHook(new Thread(() -> {
                 server.close();
@@ -45,6 +45,14 @@ public final class Main {
             http.close();
             throw e;
         }
+    }
+
+    private static HttpJsonClient tracking(HttpClient http) {
+        String token = System.getenv("TRACKING_SUBMISSION_TOKEN");
+        if (token == null || token.isBlank())
+            return null;
+        String url = System.getenv().getOrDefault("ATTENDANCE_TRACKING_SERVICE_URL", "http://127.0.0.1:8085");
+        return new HttpJsonClient(http, URI.create(url), token, Duration.ofSeconds(20));
     }
 
     private static Map<String, HttpJsonClient> directories(HttpClient http) {

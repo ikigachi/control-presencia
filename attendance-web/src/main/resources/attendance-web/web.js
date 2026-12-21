@@ -20,12 +20,20 @@ export function addDays(date, offset) {
     return next;
 }
 
+export class RequestError extends Error {
+    constructor(response, body) {
+        super(body?.message || (typeof body === "string" && body) || "The request failed.");
+        this.status = response.status;
+        this.code = body?.code;
+    }
+}
+
 export async function request(path, options) {
     const response = await fetch(path, options);
     if (!response.ok) {
         const contentType = response.headers.get("Content-Type") || "";
         const body = contentType.includes("application/json") ? await response.json() : await response.text();
-        throw new Error(body?.message || (typeof body === "string" && body) || "The request failed.");
+        throw new RequestError(response, body);
     }
     return response.json();
 }

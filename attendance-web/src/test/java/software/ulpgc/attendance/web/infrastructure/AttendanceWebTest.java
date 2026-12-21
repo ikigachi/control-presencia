@@ -25,6 +25,7 @@ class AttendanceWebTest {
     private static final String TOKEN = "schedule-api-test-token";
     private static final String PASSWORD = "schedule-web-test-password";
     private static final String DIRECTORY_TOKEN = "directory-test-token";
+    private static final String TRACKING_TOKEN = "tracking-test-token";
     private static final String ASSIGNMENT = "/api/assignments/11111111-2222-4333-8444-555555555555";
     private final HttpClient http = HttpClient.newHttpClient();
     private final AtomicInteger forwarded = new AtomicInteger();
@@ -53,6 +54,17 @@ class AttendanceWebTest {
                     status = 409;
                     json = "{\"code\":\"workday_already_started\",\"message\":\"Workday has already started\"}";
                 }
+                String path = exchange.getRequestURI().getPath();
+                if (post && "/api/punches".equals(path))
+                    status = 202;
+                if (!post && path.startsWith("/api/punches/")) {
+                    if (path.endsWith("/configuration"))
+                        json = "{\"building\":\"hotel-001\"}";
+                    else {
+                        status = 404;
+                        json = "{\"code\":\"punch_not_found\"}";
+                    }
+                }
                 byte[] bytes = json.getBytes(UTF_8);
                 exchange.getResponseHeaders().set("Content-Type", "application/json");
                 exchange.sendResponseHeaders(status, bytes.length);
@@ -63,7 +75,8 @@ class AttendanceWebTest {
         var uri = URI.create("http://127.0.0.1:" + upstream.getAddress().getPort());
         var client = new HttpJsonClient(http, uri, TOKEN);
         var directory = new HttpJsonClient(http, uri, DIRECTORY_TOKEN);
-        site = new AttendanceWebServer(client, Map.of("/api/employees", directory), PASSWORD, 0);
+        var tracking = new HttpJsonClient(http, uri, TRACKING_TOKEN);
+        site = new AttendanceWebServer(client, tracking, Map.of("/api/employees", directory), PASSWORD, 0);
         site.start();
     }
 
@@ -142,6 +155,28 @@ class AttendanceWebTest {
         assertEquals(409, refused.statusCode());
         assertTrue(refused.body().contains("workday_already_started"));
         assertEquals(5, forwarded.get());
+    }
+
+    @Test
+    void separatesTrackingSubmissionsFromAttendanceLookups() throws Exception {
+        assertEquals(401, send(request("/clock", false).GET().build()).statusCode());
+        assertTrue(send(request("/clock", true).GET().build()).body().contains("Clock In/Out"));
+        assertEquals(405, send(request("/api/punches", true).GET().build()).statusCode());
+        var configuration = send(request("/api/punches/configuration", true).GET().build());
+        assertEquals(200, configuration.statusCode());
+        assertTrue(configuration.body().contains("hotel-001"));
+        assertEquals("Bearer " + TRACKING_TOKEN, authorization.get());
+        assertEquals(202, postAt("/api/punches", "{\"employee\":\"employee-001\"}").statusCode());
+        assertEquals("Bearer " + TRACKING_TOKEN, authorization.get());
+
+        String punch = "/api/punches/11111111-2222-4333-8444-555555555555";
+        assertEquals(405, postAt(punch, "{\"unwanted\":true}").statusCode());
+        var pending = send(request(punch, true).GET().build());
+        assertEquals(404, pending.statusCode());
+        assertTrue(pending.body().contains("punch_not_found"));
+        assertEquals("Bearer " + TOKEN, authorization.get());
+        assertEquals(200, send(request("/api/presence/employee-001", true).GET().build()).statusCode());
+        assertEquals("Bearer " + TOKEN, authorization.get());
     }
 
     private HttpResponse<String> postAt(String path, String body) throws Exception {

@@ -13,8 +13,13 @@ public final class HttpJsonClient {
     private final HttpClient http;
     private final String base;
     private final String token;
+    private final Duration timeout;
 
     public HttpJsonClient(HttpClient http, URI serviceUrl, String token) {
+        this(http, serviceUrl, token, Duration.ofSeconds(5));
+    }
+
+    public HttpJsonClient(HttpClient http, URI serviceUrl, String token, Duration timeout) {
         String scheme = serviceUrl.getScheme();
         if (!("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme))
                 || serviceUrl.getHost() == null || serviceUrl.getPort() == 0 || serviceUrl.getPort() > 65535
@@ -26,19 +31,20 @@ public final class HttpJsonClient {
         base = address.endsWith("/") ? address.substring(0, address.length() - 1) : address;
         this.http = http;
         this.token = token;
+        this.timeout = timeout;
     }
 
     public Reply get(String path) throws IOException, InterruptedException {
         return send(request(path).GET().build(), 200);
     }
 
-    public Reply post(String path, byte[] definition) throws IOException, InterruptedException {
+    public Reply post(String path, byte[] definition, int expectedStatus) throws IOException, InterruptedException {
         return send(request(path).header("Content-Type", "application/json")
-                .POST(HttpRequest.BodyPublishers.ofByteArray(definition)).build(), 201);
+                .POST(HttpRequest.BodyPublishers.ofByteArray(definition)).build(), expectedStatus);
     }
 
     private HttpRequest.Builder request(String path) {
-        return HttpRequest.newBuilder(URI.create(base + path)).timeout(Duration.ofSeconds(5))
+        return HttpRequest.newBuilder(URI.create(base + path)).timeout(timeout)
                 .header("Accept", "application/json")
                 .header("Authorization", "Bearer " + token);
     }

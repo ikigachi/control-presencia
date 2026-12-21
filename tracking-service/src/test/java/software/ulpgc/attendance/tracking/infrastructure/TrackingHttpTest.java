@@ -63,6 +63,14 @@ class TrackingHttpTest {
         }, punch -> fail("A rejected punch was published"));
         UUID id = UUID.randomUUID();
 
+        URI configuration = URI.create("http://127.0.0.1:" + server.port() + "/api/punches/configuration");
+        var noLogin = http.send(HttpRequest.newBuilder(configuration).GET().build(), HttpResponse.BodyHandlers.ofString());
+        var device = http.send(HttpRequest.newBuilder(configuration).header("Authorization", "Bearer " + TOKEN)
+                .GET().build(), HttpResponse.BodyHandlers.ofString());
+        assertResponse(noLogin, 401, "code", "unauthorized");
+        assertResponse(device, 200, "building", "hotel-001");
+        assertEquals(1, JsonParser.parseString(device.body()).getAsJsonObject().size());
+
         assertResponse(send(body(id, EMPLOYEE, "in"), null), 401, "code", "unauthorized");
         assertResponse(send(body(id, EMPLOYEE, "in"), "wrong"), 401, "code", "unauthorized");
         assertResponse(send("{", TOKEN), 400, "code", "invalid_input");

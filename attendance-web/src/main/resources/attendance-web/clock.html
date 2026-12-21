@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Clock In/Out | Hotel Staff</title>
+    <link rel="stylesheet" href="/styles.css">
+    <script type="module" src="/punches.js"></script>
+</head>
+<body>
+    <aside class="sidebar">
+        <a class="brand" href="/schedules">
+            <svg class="brand-mark" aria-hidden="true"><use href="/icons.svg#hotel"></use></svg>
+            <span>Hotel Staff</span>
+        </a>
+        <nav class="navigation" aria-label="Attendance">
+            <a class="nav-item" href="/clock" aria-current="page"><svg aria-hidden="true"><use href="/icons.svg#clock"></use></svg>Clock In/Out</a>
+            <span class="nav-item" aria-disabled="true"><svg aria-hidden="true"><use href="/icons.svg#history"></use></svg>History</span>
+            <a class="nav-item" href="/schedules"><svg aria-hidden="true"><use href="/icons.svg#calendar"></use></svg>Schedules</a>
+        </nav>
+        <svg class="sidebar-sprig" aria-hidden="true"><use href="/icons.svg#sprig"></use></svg>
+    </aside>
+
+    <main>
+        <header class="page-header">
+            <img class="hotel-illustration" src="/mediterranean-hotel.webp" alt="">
+            <h1>Clock In/Out</h1>
+        </header>
+        <div class="clock-layout">
+            <section class="schedule-panel clock-panel" aria-label="Submit a punch">
+                <div class="clock-face">
+                    <p id="hotel" class="clock-hotel">Loading hotel…</p>
+                    <time id="clock-time" class="clock-time"></time>
+                    <p id="clock-date" class="subtle"></p>
+                </div>
+                <label for="punch-employee">Employee</label>
+                <select id="punch-employee" disabled><option value="">Select an employee</option></select>
+                <p id="capture-feedback" class="subtle" role="status"></p>
+                <button class="secondary-button" id="reload-capture" type="button" hidden>Try again</button>
+                <div class="presence-card">
+                    <div>
+                        <h2>Current presence</h2>
+                        <p id="presence-state" class="presence-state" role="status">Select an employee</p>
+                        <p id="presence-detail" class="subtle" hidden></p>
+                    </div>
+                    <button class="icon-button" id="refresh-presence" type="button" aria-label="Refresh presence" disabled>
+                        <svg aria-hidden="true"><use href="/icons.svg#refresh"></use></svg>
+                    </button>
+                </div>
+                <div class="clock-actions">
+                    <button class="primary-button" id="clock-in" type="button" disabled>Clock in</button>
+                    <button class="secondary-button" id="clock-out" type="button" disabled>Clock out</button>
+                </div>
+            </section>
+            <div class="clock-side">
+                <section class="schedule-panel clock-panel" aria-labelledby="punch-result-title">
+                    <h2 id="punch-result-title">Punch result</h2>
+                    <div class="result-card" id="punch-result" role="status" aria-atomic="true">
+                        <p id="result-state" class="result-state">Ready to clock in or out</p>
+                        <p id="result-detail" class="subtle" hidden></p>
+                        <p id="result-event" class="event-reference" hidden></p>
+                    </div>
+                    <div class="result-actions">
+                        <button class="secondary-button" id="refresh-result" type="button" hidden>Refresh result</button>
+                        <button class="secondary-button" id="retry-punch" type="button" hidden>Retry delivery</button>
+                    </div>
+                </section>
+                <section class="schedule-panel clock-panel" aria-labelledby="recent-title">
+                    <h2 id="recent-title">Recent punches</h2>
+                    <p class="subtle" id="recent-empty">Accepted punches from this page will appear here.</p>
+                    <ol id="recent-punches" class="recent-punches" hidden></ol>
+                </section>
+            </div>
+        </div>
+    </main>
+</body>
+</html>

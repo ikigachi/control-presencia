@@ -18,12 +18,17 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 public final class AttendanceWebServer implements AutoCloseable {
     private static final String JSON = "application/json";
     private static final int REQUEST_LIMIT = 16_384;
-    private static final Pattern ASSIGNMENT_ACTION = Pattern.compile(
-            "/api/assignments/[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}/(workday|exceptions)");
+    private static final String UUID_PATH = "[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}";
+    private static final Pattern ASSIGNMENT_ACTION = Pattern.compile("/api/assignments/" + UUID_PATH + "/(workday|exceptions)");
+    private static final Pattern ATTENDANCE_LOOKUP = Pattern.compile("/api/punches/" + UUID_PATH
+            + "|/api/presence/[A-Za-z0-9][A-Za-z0-9._-]*");
     private static final Map<String, String> ASSETS = Map.of(
             "/styles.css", "text/css; charset=UTF-8",
             "/schedules.js", "text/javascript; charset=UTF-8",
             "/assignments.js", "text/javascript; charset=UTF-8",
+            "/punches.js", "text/javascript; charset=UTF-8",
+            "/punch-submission.js", "text/javascript; charset=UTF-8",
+            "/attendance-notifications.js", "text/javascript; charset=UTF-8",
             "/web.js", "text/javascript; charset=UTF-8",
             "/mediterranean-hotel.webp", "image/webp",
             "/icons.svg", "image/svg+xml");
@@ -31,13 +36,15 @@ public final class AttendanceWebServer implements AutoCloseable {
     private final HttpServer server;
     private final ExecutorService requests;
     private final HttpJsonClient attendance;
+    private final HttpJsonClient tracking;
     private final Map<String, HttpJsonClient> directories;
 
-    public AttendanceWebServer(HttpJsonClient attendance, Map<String, HttpJsonClient> directories,
+    public AttendanceWebServer(HttpJsonClient attendance, HttpJsonClient tracking, Map<String, HttpJsonClient> directories,
                                String password, int port) throws IOException {
         if (password == null || password.isBlank())
             throw new IllegalArgumentException("ATTENDANCE_ADMIN_WEB_PASSWORD must be set");
         this.attendance = attendance;
+        this.tracking = tracking;
         this.directories = Map.copyOf(directories);
         var expected = password.getBytes(UTF_8);
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", port), 0);
@@ -75,41 +82,48 @@ public final class AttendanceWebServer implements AutoCloseable {
             String path = exchange.getRequestURI().getPath();
             switch (path) {
                 case "/", "/schedules" -> asset(exchange, "/index.html", "text/html; charset=UTF-8");
-                case "/api/schedules", "/api/assignments" -> forward(exchange, attendance, path, true);
-                case "/api/employees", "/api/buildings" -> forward(exchange, directories.get(path), path, false);
+                case "/clock" -> asset(exchange, "/clock.html", "text/html; charset=UTF-8");
+                case "/api/schedules", "/api/assignments" -> forward(exchange, attendance, path, Methods.CREATE);
+                case "/api/employees", "/api/buildings" -> forward(exchange, directories.get(path), path, Methods.READ);
+                case "/api/punches" -> forward(exchange, tracking, path, Methods.QUEUE);
+                case "/api/punches/configuration" -> forward(exchange, tracking, path, Methods.READ);
                 default -> {
                     if (ASSETS.containsKey(path))
                         asset(exchange, path, ASSETS.get(path));
                     else
-                        assignmentAction(exchange, path);
+                        dynamicRoute(exchange, path);
                 }
             }
         }
     }
 
-    private void assignmentAction(HttpExchange exchange, String path) throws IOException {
+    private void dynamicRoute(HttpExchange exchange, String path) throws IOException {
         var action = ASSIGNMENT_ACTION.matcher(path);
         if (action.matches())
-            forward(exchange, attendance, path, "exceptions".equals(action.group(1)));
+            forward(exchange, attendance, path, "exceptions".equals(action.group(1)) ? Methods.CREATE : Methods.READ);
+        else if (ATTENDANCE_LOOKUP.matcher(path).matches())
+            forward(exchange, attendance, path, Methods.READ);
         else
             error(exchange, 404, "Page not found.");
     }
 
-    private void forward(HttpExchange exchange, HttpJsonClient client, String path, boolean writable) throws IOException {
+    private void forward(HttpExchange exchange, HttpJsonClient client, String path, Methods methods) throws IOException {
         String method = exchange.getRequestMethod();
-        if (!"GET".equals(method) && !(writable && "POST".equals(method))) {
-            methodNotAllowed(exchange, writable ? "GET, POST" : "GET");
+        if (!methods.allows(method)) {
+            methodNotAllowed(exchange, methods.allowed);
             return;
         }
         if (client == null) {
-            error(exchange, 503, "Configure the employee and building API tokens in attendance-web.");
+            String configuration = path.startsWith("/api/punches") ? "TRACKING_SUBMISSION_TOKEN"
+                    : "the employee and building API tokens";
+            error(exchange, 503, "Configure " + configuration + " in attendance-web.");
             return;
         }
         byte[] body = null;
         if ("POST".equals(method)) {
             String contentType = exchange.getRequestHeaders().getFirst("Content-Type");
             if (!"schedules".equals(exchange.getRequestHeaders().getFirst("X-Attendance-Request"))) {
-                error(exchange, 403, "Use the schedules form to submit changes.");
+                error(exchange, 403, "Use the web form to submit changes.");
                 return;
             }
             if (contentType == null || !JSON.equalsIgnoreCase(contentType.split(";", 2)[0].strip())) {
@@ -126,7 +140,7 @@ public final class AttendanceWebServer implements AutoCloseable {
         String target = query == null ? path : path + "?" + query;
         HttpJsonClient.Reply reply;
         try {
-            reply = body == null ? client.get(target) : client.post(target, body);
+            reply = body == null ? client.get(target) : client.post(target, body, methods.postStatus);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             error(exchange, 503, "The requested service is temporarily unavailable.");
@@ -163,5 +177,21 @@ public final class AttendanceWebServer implements AutoCloseable {
         exchange.getResponseHeaders().set("Content-Type", contentType);
         exchange.sendResponseHeaders(status, body.length);
         exchange.getResponseBody().write(body);
+    }
+
+    private enum Methods {
+        READ("GET", 0), CREATE("GET, POST", 201), QUEUE("POST", 202);
+
+        private final String allowed;
+        private final int postStatus;
+
+        Methods(String allowed, int postStatus) {
+            this.allowed = allowed;
+            this.postStatus = postStatus;
+        }
+
+        boolean allows(String method) {
+            return ("GET".equals(method) && this != QUEUE) || ("POST".equals(method) && this != READ);
+        }
     }
 }

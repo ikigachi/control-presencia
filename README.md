@@ -27,7 +27,7 @@ calculates daily attendance summaries from those records.
 | `storer` | ActiveMQ consumer, daily JSONL punch storage and the legacy text-log adapter. | Consume tracking messages and persist events. |
 | `punch-archive` | Shared JSONL reader and writer for daily punch files. | Preserve captured punches and their order. |
 | `attendance-service` | Protected schedule and attendance APIs, SQLite calendars and punch decisions, and a daily summary command. | Manage schedules and calculate attendance. |
-| `attendance-web` | Protected web page for schedules, assignments and workday exceptions. | Give hotel staff a browser interface for attendance workflows. |
+| `attendance-web` | Protected clock-in and clock-out, schedule, assignment and exception pages. | Give hotel staff a browser interface for attendance workflows. |
 | `directory-client` | Shared HTTP adapter for employee and building lookups. | Validate registration status from tracking and attendance. |
 
 `tracking-service` and `storer` both depend on `attendance-core`; neither depends
@@ -525,9 +525,11 @@ The check launches an isolated Compose project on a temporary port, registers
 a fictional employee and hotel, queues an entry and an exit, and checks that
 an unknown employee is rejected. It replaces the broker container with the
 same message volume, starts the storer and reads both archived punches in
-order. It submits a third punch over HTTP with the storer stopped, retries
-the same ID after restarting tracking, then verifies that the storer
-archives it once and preserves the earlier records. The check removes its
+order. It submits a third punch through the web server with the storer
+stopped and verifies that the decision is pending. It retries the same ID
+after restarting tracking, checks that the archive contains one copy, and
+verifies that attendance accepts the punch and reports the employee present.
+The check removes its
 own broker and volume, with diagnostics and JSONL fixtures available under
 `target/pipeline-*`.
 
@@ -834,6 +836,26 @@ The page reloads the effective workday after saving. Java reports invalid
 periods, conflicting assignments and changes to workdays that already started.
 The form preserves the entered values so they can be corrected.
 
+### Clock in and out from the browser
+
+Start the directories, ActiveMQ, the storer, `attendance-service` with its Data
+Lake path, and the HTTP mode of `tracking-service` on port 8085. Use the same
+Data Lake path for the storer and attendance importer. In `attendance-web`
+set `ATTENDANCE_EMPLOYEE_API_TOKEN` and the same `TRACKING_SUBMISSION_TOKEN`
+used by tracking. Set `ATTENDANCE_TRACKING_SERVICE_URL` if tracking listens
+somewhere other than `http://127.0.0.1:8085`.
+
+Open [Clock In/Out](http://127.0.0.1:8087/clock), select an active employee
+and submit a punch at the hotel shown on the page. A queued submission is
+checked for an attendance decision for up to ten seconds. **Refresh result**
+checks the same ID after that window. **Retry delivery** uses the original
+ID if the delivery could not be confirmed. The current attempt stays in the
+same browser tab on reload.
+
+An accepted decision updates the presence lookup and the page's recent
+punches. A rejected decision shows its reason. The service tokens remain in
+Java, and the tracking device supplies the building and captured timestamp.
+
 ## Planned system architecture
 
 ```text
@@ -842,6 +864,7 @@ datalake -> attendance-service -> SQLite
 employee-admin -> employee-service API
 building-admin -> building-service API
 attendance-web -> attendance-service API
+attendance-web -> tracking-service HTTP API
 ```
 
 Service URLs, broker credentials, building identity and runtime storage settings
@@ -855,8 +878,8 @@ and serves the history and presence queries. Nginx routing remains pending.
 
 The final application must include web pages for attendance, history and
 incidence queries, and schedule definition alongside employee and building
-administration. The schedule definition, assignment and exception workflows
-are available. The clock-in and history pages remain to be connected.
+administration. The schedule, assignment, exception and clock-in workflows
+are available. The history page remains to be connected.
 
 The final README will add actual startup commands/configuration, HTTP and message
 contracts, implemented architecture, fictional seed data, all three required
