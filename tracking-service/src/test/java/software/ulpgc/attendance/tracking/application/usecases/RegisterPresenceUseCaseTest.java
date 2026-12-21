@@ -29,46 +29,26 @@ class RegisterPresenceUseCaseTest {
         var punch = new CapturedPunch(EVENT_ID, "lobby-01", event);
         List<CapturedPunch> published = new ArrayList<>();
         RegisterPresenceUseCase useCase = new RegisterPresenceUseCase(
-                () -> "employee-001",
-                input -> {
-                    assertEquals("employee-001", input);
-                    return punch;
-                },
                 id -> { assertEquals(event.employee(), id); return ACTIVE; },
                 id -> { assertEquals(event.building(), id); return ACTIVE; },
                 published::add);
 
-        useCase.execute();
+        useCase.execute(punch);
 
         assertEquals(1, published.size());
         assertSame(punch, published.getFirst());
     }
 
     @Test
-    void doesNotPublishRejectedInput() {
-        List<CapturedPunch> published = new ArrayList<>();
+    void doesNotPublishWhenTheEmployeeDirectoryFails() {
+        var punch = new CapturedPunch(EVENT_ID, "lobby-01",
+                new TrackingEvent(Instant.EPOCH, "employee-001", "hotel-001", TrackingType.ENTRY));
         RegisterPresenceUseCase useCase = new RegisterPresenceUseCase(
-                () -> "invalid",
-                input -> { throw new IllegalArgumentException("Invalid device input"); },
-                id -> { throw new AssertionError("Employee lookup must not run after a parse failure"); },
-                id -> { throw new AssertionError("Building lookup must not run after a parse failure"); },
-                published::add);
+                id -> { throw new IOException("Employee directory unavailable"); },
+                id -> { throw new AssertionError("Building lookup must not run after the directory fails"); },
+                published -> fail("Punch was published without validation"));
 
-        assertThrows(IllegalArgumentException.class, useCase::execute);
-        assertTrue(published.isEmpty());
-    }
-
-    @Test
-    void doesNotPublishWhenDeviceReadingFails() {
-        List<CapturedPunch> published = new ArrayList<>();
-        RegisterPresenceUseCase useCase = new RegisterPresenceUseCase(
-                () -> { throw new IOException("Device unavailable"); },
-                input -> { throw new AssertionError("Parser must not run after a read failure"); },
-                id -> ACTIVE, id -> ACTIVE,
-                published::add);
-
-        assertThrows(IOException.class, useCase::execute);
-        assertTrue(published.isEmpty());
+        assertThrows(IOException.class, () -> useCase.execute(punch));
     }
 
     @Test
@@ -77,10 +57,9 @@ class RegisterPresenceUseCaseTest {
                 "employee-001", "hotel-001", TrackingType.ENTRY);
         EventPublisher publisher = value -> { throw new IOException("Publisher unavailable"); };
         var punch = new CapturedPunch(EVENT_ID, "lobby-01", event);
-        RegisterPresenceUseCase useCase = new RegisterPresenceUseCase(
-                () -> "employee-001", input -> punch, id -> ACTIVE, id -> ACTIVE, publisher);
+        RegisterPresenceUseCase useCase = new RegisterPresenceUseCase(id -> ACTIVE, id -> ACTIVE, publisher);
 
-        IOException error = assertThrows(IOException.class, useCase::execute);
+        IOException error = assertThrows(IOException.class, () -> useCase.execute(punch));
         assertEquals("Publisher unavailable", error.getMessage());
     }
 
@@ -94,12 +73,12 @@ class RegisterPresenceUseCaseTest {
     void rejectsMissingOrInactiveRegistrations(Status employee, Status building, String message) {
         var event = new TrackingEvent(Instant.EPOCH, "employee-001", "hotel-001", TrackingType.EXIT);
         var punch = new CapturedPunch(EVENT_ID, "lobby-01", event);
-        var useCase = new RegisterPresenceUseCase(() -> "employee-001", input -> punch,
+        var useCase = new RegisterPresenceUseCase(
                 id -> employee, id -> {
                     assertEquals(ACTIVE, employee, "Only an active employee should reach the building lookup");
                     return building;
                 }, published -> fail("Rejected event was published"));
 
-        assertEquals(message, assertThrows(PresenceRejectedException.class, useCase::execute).getMessage());
+        assertEquals(message, assertThrows(PresenceRejectedException.class, () -> useCase.execute(punch)).getMessage());
     }
 }

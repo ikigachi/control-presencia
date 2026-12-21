@@ -1,6 +1,5 @@
 package software.ulpgc.attendance.tracking.infrastructure;
 
-import software.ulpgc.attendance.tracking.application.ports.input.DeviceReader;
 import software.ulpgc.attendance.tracking.application.ports.output.EventPublisher;
 import software.ulpgc.attendance.tracking.application.usecases.RegisterPresenceUseCase;
 import software.ulpgc.attendance.tracking.application.usecases.RegisterPresenceUseCase.PresenceRejectedException;
@@ -41,9 +40,8 @@ public class Main {
                         environment.apply("TRACKING_EMPLOYEE_API_TOKEN"), "TRACKING_EMPLOYEE_API_TOKEN");
                 var buildings = new HttpRegistrationLookup(http, Directory.BUILDINGS, configuration.buildingServiceUrl(),
                         environment.apply("TRACKING_BUILDING_API_TOKEN"), "TRACKING_BUILDING_API_TOKEN");
-                DeviceReader simulatedDevice = () -> args[1];
                 var parser = new SimulatedTrackingEventParser(configuration.building(), configuration.source(), clock);
-                var punch = new RegisterPresenceUseCase(simulatedDevice, parser, employees, buildings, publisher).execute();
+                var punch = new RegisterPresenceUseCase(employees, buildings, publisher).execute(parser.parse(args[1]));
                 if (configuration.broker() != null)
                     output.println("Queued punch " + punch.eventId());
             }

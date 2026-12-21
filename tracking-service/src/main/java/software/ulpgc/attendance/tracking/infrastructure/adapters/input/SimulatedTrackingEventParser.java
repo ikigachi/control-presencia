@@ -3,12 +3,11 @@ package software.ulpgc.attendance.tracking.infrastructure.adapters.input;
 import software.ulpgc.attendance.application.domain.model.CapturedPunch;
 import software.ulpgc.attendance.application.domain.model.TrackingEvent;
 import software.ulpgc.attendance.application.domain.model.TrackingType;
-import software.ulpgc.attendance.tracking.application.ports.input.TrackingEventParser;
 
 import java.time.Clock;
 import java.util.UUID;
 
-public class SimulatedTrackingEventParser implements TrackingEventParser {
+public final class SimulatedTrackingEventParser {
     private final String building;
     private final String source;
     private final Clock clock;
@@ -19,7 +18,6 @@ public class SimulatedTrackingEventParser implements TrackingEventParser {
         this.clock = clock;
     }
 
-    @Override
     public CapturedPunch parse(String input) {
         String[] fields = input.split(";", -1);
         if (fields.length != 2)
