@@ -59,6 +59,20 @@ app_address() {
     docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$("${compose[@]}" ps -q "$1")"
 }
 
+await_dns_address() {
+    local address answer
+    address=$(app_address "$1")
+    for ((attempt = 0; attempt < 15; attempt++)); do
+        answer=$(lookup "$1" 2>&1 || :)
+        if grep -Fwq "$address" <<< "$answer"; then
+            return
+        fi
+        sleep 1
+    done
+    printf 'DNS did not advertise %s at %s. Last answer: %s\n' "$1" "$address" "$answer" >&2
+    return 1
+}
+
 "${compose[@]}" config --quiet
 "${compose[@]}" build employee-service
 "${compose[@]}" up -d --no-build --wait --wait-timeout 90
@@ -92,9 +106,7 @@ await_response "$web/api/schedules" 'Compose schedule' >/dev/null
 catalog=$("${compose[@]}" exec -T consul consul catalog services)
 for service in attendance-web employee-admin building-admin; do
     grep -Fxq "$service" <<< "$catalog"
-    address=$(app_address "$service")
-    answer=$(lookup "$service")
-    grep -Fwq "$address" <<< "$answer"
+    await_dns_address "$service"
 done
 
 "${compose[@]}" stop attendance-web
@@ -105,11 +117,17 @@ for ((attempt = 0; attempt < 15; attempt++)); do
     fi
     sleep 1
 done
-[[ "$answer" == *NXDOMAIN* || "$answer" == *'No answer'* ]]
-test "$(curl --silent --noproxy '*' "${resolve[@]}" --output /dev/null --max-time 6 --write-out '%{http_code}' "$web/schedules")" = 502
+if [[ "$answer" != *NXDOMAIN* && "$answer" != *'No answer'* ]]; then
+    printf 'DNS still advertised a stopped service: %s\n' "$answer" >&2
+    exit 1
+fi
+gateway_status=$(curl --silent --noproxy '*' "${resolve[@]}" --output /dev/null --max-time 6 --write-out '%{http_code}' "$web/schedules")
+if [[ "$gateway_status" != 502 && "$gateway_status" != 504 ]]; then
+    printf 'Expected the proxy to report that the upstream is unavailable, got %s\n' "$gateway_status" >&2
+    exit 1
+fi
 "${compose[@]}" up -d --no-build --no-deps --force-recreate attendance-web
+await_dns_address attendance-web
 await_response "$web/schedules" 'Weekly schedules' >/dev/null
-answer=$(lookup attendance-web)
-grep -Fwq "$(app_address attendance-web)" <<< "$answer"
 await_response "$web/api/schedules" 'Compose schedule' >/dev/null
 printf 'Nginx routed the three web applications and recovered after attendance-web was recreated.\n'
