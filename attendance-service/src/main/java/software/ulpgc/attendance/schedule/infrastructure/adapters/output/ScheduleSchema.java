@@ -4,7 +4,7 @@ import java.sql.Connection;
 import java.sql.SQLException;
 
 final class ScheduleSchema {
-    private static final int VERSION = 4;
+    private static final int VERSION = 5;
 
     static void initialize(Connection connection) throws SQLException {
         int existing = version(connection);
@@ -18,8 +18,19 @@ final class ScheduleSchema {
             createAssignmentTables(connection);
         if (existing < 3)
             createExceptionTables(connection);
-        PunchDecisionSchema.create(connection);
+        if (existing < 4)
+            PunchDecisionSchema.create(connection);
         try (var statement = connection.createStatement()) {
+            statement.execute("""
+                    CREATE TABLE IF NOT EXISTS incidence_justifications (
+                        request_id TEXT PRIMARY KEY NOT NULL,
+                        incidence_id TEXT NOT NULL,
+                        reason TEXT NOT NULL,
+                        actor TEXT NOT NULL,
+                        recorded_at TEXT NOT NULL
+                    )
+                    """);
+            statement.execute("CREATE INDEX IF NOT EXISTS justifications_by_incidence ON incidence_justifications(incidence_id)");
             statement.execute("PRAGMA user_version = " + VERSION);
         }
     }

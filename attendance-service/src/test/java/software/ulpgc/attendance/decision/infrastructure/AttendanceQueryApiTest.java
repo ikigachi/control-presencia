@@ -15,7 +15,9 @@ import software.ulpgc.attendance.archive.application.domain.model.LocatedPunch;
 import software.ulpgc.attendance.decision.application.usecases.EvaluatePunch;
 import software.ulpgc.attendance.decision.application.usecases.ReadAttendanceStatus;
 import software.ulpgc.attendance.decision.application.usecases.SummarizeWorkday;
+import software.ulpgc.attendance.decision.application.usecases.JustifyIncidence;
 import software.ulpgc.attendance.decision.infrastructure.adapters.input.AttendanceQueryApi;
+import software.ulpgc.attendance.decision.infrastructure.adapters.input.IncidenceJustificationApi;
 import software.ulpgc.attendance.schedule.application.domain.model.AssignmentPeriod;
 import software.ulpgc.attendance.schedule.application.domain.model.ScheduleAssignment;
 import software.ulpgc.attendance.schedule.application.domain.model.WorkPeriod;
@@ -25,6 +27,7 @@ import software.ulpgc.attendance.schedule.infrastructure.adapters.input.Schedule
 import software.ulpgc.attendance.schedule.infrastructure.adapters.output.ScheduleDatabase;
 import software.ulpgc.attendance.schedule.infrastructure.adapters.output.SqliteAssignmentRepository;
 import software.ulpgc.attendance.schedule.infrastructure.adapters.output.SqliteAttendanceStatusReader;
+import software.ulpgc.attendance.schedule.infrastructure.adapters.output.SqliteJustifications;
 import software.ulpgc.attendance.schedule.infrastructure.adapters.output.SqlitePunchDecisions;
 import software.ulpgc.attendance.schedule.infrastructure.adapters.output.SqliteScheduleRepository;
 import software.ulpgc.attendance.schedule.infrastructure.adapters.output.SqliteWorkdayReader;
@@ -198,6 +201,44 @@ class AttendanceQueryApiTest {
         assertArrayEquals(before, Files.readAllBytes(databasePath));
     }
 
+    @Test
+    void recordsOneJustificationPerRequestAndPreservesTheOriginalTotalsAfterRestart() throws Exception {
+        assign(EMPLOYEE, DATE, sameDay(LocalTime.of(8, 0), LocalTime.of(16, 0)));
+        decide(EMPLOYEE, "2026-12-14T08:15:00Z", ENTRY);
+        decide(EMPLOYEE, "2026-12-14T16:00:00Z", EXIT);
+        start(databasePath, CLOCK);
+        String query = HISTORY + "&employee=" + EMPLOYEE;
+        String before = get(query, TOKEN).body();
+        var day = JsonParser.parseString(before).getAsJsonArray().get(0).getAsJsonObject();
+        var period = day.getAsJsonArray("periods").get(0).getAsJsonObject();
+        String finding = period.getAsJsonArray("incidenceRefs").get(0).getAsJsonObject().get("id").getAsString();
+        String path = "/api/incidences/" + finding + "/justifications";
+        assertEquals(465, day.get("workedMinutes").getAsInt());
+        assertEquals("[]", get(path, TOKEN).body());
+        assertEquals(400, justify(path, UUID.randomUUID(), "  ").statusCode());
+        assertEquals(404, justify(path.replace("LATE_ARRIVAL", "ABSENCE"), UUID.randomUUID(), "Delay").statusCode());
+
+        UUID request = UUID.randomUUID();
+        var first = justify(path, request, "Transport delay");
+        assertEquals(201, first.statusCode(), first.body());
+        assertEquals("attendance-admin", JsonParser.parseString(first.body()).getAsJsonObject().get("actor").getAsString());
+        server.stop();
+        database = ScheduleDatabase.open(databasePath);
+        start(databasePath, CLOCK);
+        assertEquals(first.body(), justify(path, request, "Transport delay").body());
+        assertEquals(409, justify(path, request, "Different reason").statusCode());
+        assertEquals(1, JsonParser.parseString(get(path, TOKEN).body()).getAsJsonArray().size());
+        assertEquals(before, get(query, TOKEN).body());
+    }
+
+    private HttpResponse<String> justify(String path, UUID id, String reason) throws IOException, InterruptedException {
+        var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + server.port() + path))
+                .header("Authorization", "Bearer " + TOKEN).header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(
+                        "{\"requestId\":\"%s\",\"reason\":\"%s\",\"actor\":\"forged\"}".formatted(id, reason)));
+        return http.send(request.build(), HttpResponse.BodyHandlers.ofString());
+    }
+
     private void assertPresence(String employee, String state) throws IOException, InterruptedException {
         var response = get("/api/presence/" + employee, TOKEN);
         assertEquals(200, response.statusCode());
@@ -212,7 +253,12 @@ class AttendanceQueryApiTest {
             default -> RegistrationLookup.Status.ACTIVE;
         }, clock);
         var api = new AttendanceQueryApi(summaries, status);
-        server = new ScheduleApi(schedules, TOKEN).createServer(api::registerRoutes).start("127.0.0.1", 0);
+        var justifications = new JustifyIncidence(new SqliteAssignmentRepository(database), summaries,
+                new SqliteJustifications(database), clock);
+        server = new ScheduleApi(schedules, TOKEN).createServer(config -> {
+            api.registerRoutes(config);
+            new IncidenceJustificationApi(justifications).registerRoutes(config);
+        }).start("127.0.0.1", 0);
     }
 
     private void assign(String employee, LocalDate through, WorkPeriod period) throws IOException {

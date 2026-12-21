@@ -23,7 +23,7 @@ import java.util.UUID;
 import java.util.function.Consumer;
 
 public final class ScheduleApi {
-    static final String ACTOR = "authenticatedAttendanceActor";
+    public static final String ACTOR = "authenticatedAttendanceActor";
     private static final String SCHEDULES = "/api/schedules";
 
     private final Gson json = new GsonBuilder().setStrictness(Strictness.STRICT).create();

@@ -6,7 +6,9 @@ import software.ulpgc.attendance.decision.application.usecases.EvaluatePunch;
 import software.ulpgc.attendance.decision.application.usecases.ImportArchivedPunches;
 import software.ulpgc.attendance.decision.application.usecases.ReadAttendanceStatus;
 import software.ulpgc.attendance.decision.application.usecases.SummarizeWorkday;
+import software.ulpgc.attendance.decision.application.usecases.JustifyIncidence;
 import software.ulpgc.attendance.decision.infrastructure.adapters.input.AttendanceQueryApi;
+import software.ulpgc.attendance.decision.infrastructure.adapters.input.IncidenceJustificationApi;
 import software.ulpgc.attendance.directory.infrastructure.HttpRegistrationLookup;
 import software.ulpgc.attendance.directory.infrastructure.HttpRegistrationLookup.Directory;
 import software.ulpgc.attendance.schedule.application.domain.model.WorkSchedule;
@@ -18,6 +20,7 @@ import software.ulpgc.attendance.schedule.infrastructure.adapters.input.Schedule
 import software.ulpgc.attendance.schedule.infrastructure.adapters.output.ScheduleDatabase;
 import software.ulpgc.attendance.schedule.infrastructure.adapters.output.SqliteAssignmentRepository;
 import software.ulpgc.attendance.schedule.infrastructure.adapters.output.SqliteAttendanceStatusReader;
+import software.ulpgc.attendance.schedule.infrastructure.adapters.output.SqliteJustifications;
 import software.ulpgc.attendance.schedule.infrastructure.adapters.output.SqlitePunchDecisions;
 import software.ulpgc.attendance.schedule.infrastructure.adapters.output.SqliteScheduleRepository;
 import software.ulpgc.attendance.schedule.infrastructure.adapters.output.SqliteWorkdayReader;
@@ -99,14 +102,16 @@ public final class Main {
                         "http://127.0.0.1:8081", "ATTENDANCE_EMPLOYEE_API_TOKEN");
                 var buildings = directory(http, Directory.BUILDINGS, "ATTENDANCE_BUILDING_SERVICE_URL",
                         "http://127.0.0.1:8083", "ATTENDANCE_BUILDING_API_TOKEN");
-                var assignments = new AssignmentCatalog(new SqliteAssignmentRepository(storage),
-                        schedules, employees, buildings, clock);
+                var assignmentRepository = new SqliteAssignmentRepository(storage);
+                var assignments = new AssignmentCatalog(assignmentRepository, schedules, employees, buildings, clock);
                 api.createServer(config -> {
                     new AssignmentApi(assignments).registerRoutes(config);
                     new ScheduleExceptionApi(assignments).registerRoutes(config);
                     var summaries = new SummarizeWorkday(new SqliteWorkdayReader(databasePath), clock);
                     var status = new ReadAttendanceStatus(new SqliteAttendanceStatusReader(databasePath), employees, clock);
                     new AttendanceQueryApi(summaries, status).registerRoutes(config);
+                    var justifications = new JustifyIncidence(assignmentRepository, summaries, new SqliteJustifications(storage), clock);
+                    new IncidenceJustificationApi(justifications).registerRoutes(config);
                     if (worker != null) {
                         config.events.serverStarted(worker::start);
                         config.events.serverStopping(worker::close);

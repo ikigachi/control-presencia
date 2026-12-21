@@ -864,6 +864,13 @@ days with a finding. Daily results include expected, worked and signed deviation
 minutes. Each period shows its status and accepted punches in UTC. An incomplete
 day is marked provisional.
 
+The history API also returns a stable `incidenceRefs[].id` for each finding.
+The protected `GET /api/incidences/{id}/justifications` lists its recorded
+reasons. Posting to that route with a UUID `requestId` and a nonblank `reason`
+adds a record with the authenticated actor and UTC time. Retrying the same
+request returns the original record. The original finding and minute totals
+remain in attendance history.
+
 ## Planned system architecture
 
 ```text
