@@ -27,7 +27,7 @@ calculates daily attendance summaries from those records.
 | `storer` | ActiveMQ consumer, daily JSONL punch storage and the legacy text-log adapter. | Consume tracking messages and persist events. |
 | `punch-archive` | Shared JSONL reader and writer for daily punch files. | Preserve captured punches and their order. |
 | `attendance-service` | Protected schedule and attendance APIs, SQLite calendars and punch decisions, and a daily summary command. | Manage schedules and calculate attendance. |
-| `attendance-web` | Protected web page for creating and viewing weekly schedules. | Give hotel staff a browser interface for attendance workflows. |
+| `attendance-web` | Protected web page for schedules, assignments and workday exceptions. | Give hotel staff a browser interface for attendance workflows. |
 | `directory-client` | Shared HTTP adapter for employee and building lookups. | Validate registration status from tracking and attendance. |
 
 `tracking-service` and `storer` both depend on `attendance-core`; neither depends
@@ -814,6 +814,26 @@ recurring working days. The arrows change the calendar dates. The Java web
 server keeps the API token server-side and forwards schedule requests to
 `attendance-service`, which validates and stores the definitions in SQLite.
 
+### Assign a schedule and apply a workday exception
+
+Start the employee and building directories and register at least one active
+employee and hotel. Set `ATTENDANCE_EMPLOYEE_API_TOKEN` and
+`ATTENDANCE_BUILDING_API_TOKEN` in both `attendance-service` and
+`attendance-web`. Each must match its directory's token. Both applications
+also read the optional `ATTENDANCE_EMPLOYEE_SERVICE_URL` and
+`ATTENDANCE_BUILDING_SERVICE_URL` settings. They default to ports 8081 and 8083.
+
+Open **Assignments** on the schedule page. Choose **Assign schedule** and
+select the active employee, hotel, schedule version and inclusive date range.
+To reopen an assignment later, search by employee ID and dates. Use **View
+calendar** and choose a work date to see its periods and expected minutes.
+
+Select **Add exception** after loading a workday. Choose **Day off** to clear
+its expected time or **Replacement periods** to define a different shift.
+The page reloads the effective workday after saving. Java reports invalid
+periods, conflicting assignments and changes to workdays that already started.
+The form preserves the entered values so they can be corrected.
+
 ## Planned system architecture
 
 ```text
@@ -835,8 +855,8 @@ and serves the history and presence queries. Nginx routing remains pending.
 
 The final application must include web pages for attendance, history and
 incidence queries, and schedule definition alongside employee and building
-administration. The schedule definition page is available. The assignment,
-clock-in and history workflows remain to be connected.
+administration. The schedule definition, assignment and exception workflows
+are available. The clock-in and history pages remain to be connected.
 
 The final README will add actual startup commands/configuration, HTTP and message
 contracts, implemented architecture, fictional seed data, all three required

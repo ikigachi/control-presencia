@@ -5,7 +5,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import software.ulpgc.attendance.web.infrastructure.adapters.input.AttendanceWebServer;
-import software.ulpgc.attendance.web.infrastructure.adapters.output.HttpScheduleClient;
+import software.ulpgc.attendance.web.infrastructure.adapters.output.HttpJsonClient;
 
 import java.io.IOException;
 import java.net.InetSocketAddress;
@@ -14,6 +14,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.util.Base64;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -23,10 +24,13 @@ import static org.junit.jupiter.api.Assertions.*;
 class AttendanceWebTest {
     private static final String TOKEN = "schedule-api-test-token";
     private static final String PASSWORD = "schedule-web-test-password";
+    private static final String DIRECTORY_TOKEN = "directory-test-token";
+    private static final String ASSIGNMENT = "/api/assignments/11111111-2222-4333-8444-555555555555";
     private final HttpClient http = HttpClient.newHttpClient();
     private final AtomicInteger forwarded = new AtomicInteger();
     private final AtomicReference<String> authorization = new AtomicReference<>();
     private final AtomicReference<String> definition = new AtomicReference<>();
+    private final AtomicReference<String> forwardedTarget = new AtomicReference<>();
     private HttpServer upstream;
     private AttendanceWebServer site;
     private boolean upstreamStopped;
@@ -34,24 +38,32 @@ class AttendanceWebTest {
     @BeforeEach
     void start() throws IOException {
         upstream = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-        upstream.createContext("/api/schedules", exchange -> {
+        upstream.createContext("/api/", exchange -> {
             try (exchange) {
                 forwarded.incrementAndGet();
                 authorization.set(exchange.getRequestHeaders().getFirst("Authorization"));
+                forwardedTarget.set(exchange.getRequestURI().toASCIIString());
                 boolean post = "POST".equals(exchange.getRequestMethod());
                 if (post)
                     definition.set(new String(exchange.getRequestBody().readAllBytes(), UTF_8));
                 boolean rejected = post && "{}".equals(definition.get());
                 String json = !post ? "[]" : rejected ? "{\"message\":\"Schedule name is required\"}" : definition.get();
+                int status = rejected ? 400 : post ? 201 : 200;
+                if (post && exchange.getRequestURI().getPath().endsWith("/exceptions")) {
+                    status = 409;
+                    json = "{\"code\":\"workday_already_started\",\"message\":\"Workday has already started\"}";
+                }
                 byte[] bytes = json.getBytes(UTF_8);
                 exchange.getResponseHeaders().set("Content-Type", "application/json");
-                exchange.sendResponseHeaders(rejected ? 400 : post ? 201 : 200, bytes.length);
+                exchange.sendResponseHeaders(status, bytes.length);
                 exchange.getResponseBody().write(bytes);
             }
         });
         upstream.start();
-        var client = new HttpScheduleClient(http, URI.create("http://127.0.0.1:" + upstream.getAddress().getPort()), TOKEN);
-        site = new AttendanceWebServer(client, PASSWORD, 0);
+        var uri = URI.create("http://127.0.0.1:" + upstream.getAddress().getPort());
+        var client = new HttpJsonClient(http, uri, TOKEN);
+        var directory = new HttpJsonClient(http, uri, DIRECTORY_TOKEN);
+        site = new AttendanceWebServer(client, Map.of("/api/employees", directory), PASSWORD, 0);
         site.start();
     }
 
@@ -103,6 +115,38 @@ class AttendanceWebTest {
         upstream.stop(0);
         upstreamStopped = true;
         assertEquals(503, send(request("/api/schedules", true).GET().build()).statusCode());
+    }
+
+    @Test
+    void forwardsOnlyTheAssignmentOperationsAndUsesTheConfiguredDirectoryCredentials() throws Exception {
+        assertEquals(200, send(request("/api/employees", true).GET().build()).statusCode());
+        assertEquals("Bearer " + DIRECTORY_TOKEN, authorization.get());
+        assertEquals(503, send(request("/api/buildings", true).GET().build()).statusCode());
+        assertEquals(405, postAt("/api/employees", "{\"id\":\"unwanted\"}").statusCode());
+        assertEquals(404, send(request(ASSIGNMENT, true).GET().build()).statusCode());
+        assertEquals(404, send(request("/api/assignments/other/exceptions", true).GET().build()).statusCode());
+
+        String query = "/api/assignments?employee=employee-001&from=2026-12-14&to=2026-12-15";
+        assertEquals(200, send(request(query, true).GET().build()).statusCode());
+        assertEquals(query, forwardedTarget.get());
+        assertEquals("Bearer " + TOKEN, authorization.get());
+        String payload = "{\"employee\":\"employee-001\"}";
+        assertEquals(201, postAt("/api/assignments", payload).statusCode());
+        assertEquals(payload, definition.get());
+
+        String workday = ASSIGNMENT + "/workday?date=2026-12-14";
+        assertEquals(200, send(request(workday, true).GET().build()).statusCode());
+        assertEquals(workday, forwardedTarget.get());
+        assertEquals(405, postAt(workday, payload).statusCode());
+        var refused = postAt(ASSIGNMENT + "/exceptions", "{\"kind\":\"DAY_OFF\"}");
+        assertEquals(409, refused.statusCode());
+        assertTrue(refused.body().contains("workday_already_started"));
+        assertEquals(5, forwarded.get());
+    }
+
+    private HttpResponse<String> postAt(String path, String body) throws Exception {
+        return send(request(path, true).header("Content-Type", "application/json")
+                .header("X-Attendance-Request", "schedules").POST(HttpRequest.BodyPublishers.ofString(body)).build());
     }
 
     private HttpResponse<String> post(String body, boolean browserHeader, String contentType) throws Exception {

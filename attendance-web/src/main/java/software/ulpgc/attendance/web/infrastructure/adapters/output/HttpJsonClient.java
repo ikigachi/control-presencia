@@ -9,36 +9,36 @@ import java.time.Duration;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 
-public final class HttpScheduleClient {
+public final class HttpJsonClient {
     private final HttpClient http;
-    private final URI endpoint;
+    private final String base;
     private final String token;
 
-    public HttpScheduleClient(HttpClient http, URI serviceUrl, String token) {
+    public HttpJsonClient(HttpClient http, URI serviceUrl, String token) {
         String scheme = serviceUrl.getScheme();
         if (!("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme))
                 || serviceUrl.getHost() == null || serviceUrl.getPort() == 0 || serviceUrl.getPort() > 65535
                 || serviceUrl.getUserInfo() != null || serviceUrl.getRawQuery() != null || serviceUrl.getRawFragment() != null)
-            throw new IllegalArgumentException("Attendance service URL must be an HTTP or HTTPS base URL");
+            throw new IllegalArgumentException("Service URL must be an HTTP or HTTPS base URL");
         if (token == null || token.isBlank() || token.chars().anyMatch(value -> value < 33 || value > 126))
-            throw new IllegalArgumentException("ATTENDANCE_ADMIN_TOKEN must be set and contain only visible ASCII characters");
-        String base = serviceUrl.toASCIIString();
-        endpoint = URI.create(base + (base.endsWith("/") ? "" : "/") + "api/schedules");
+            throw new IllegalArgumentException("Service token must be set and contain only visible ASCII characters");
+        String address = serviceUrl.toASCIIString();
+        base = address.endsWith("/") ? address.substring(0, address.length() - 1) : address;
         this.http = http;
         this.token = token;
     }
 
-    public Reply list() throws IOException, InterruptedException {
-        return send(request().GET().build(), 200);
+    public Reply get(String path) throws IOException, InterruptedException {
+        return send(request(path).GET().build(), 200);
     }
 
-    public Reply create(byte[] definition) throws IOException, InterruptedException {
-        return send(request().header("Content-Type", "application/json")
+    public Reply post(String path, byte[] definition) throws IOException, InterruptedException {
+        return send(request(path).header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofByteArray(definition)).build(), 201);
     }
 
-    private HttpRequest.Builder request() {
-        return HttpRequest.newBuilder(endpoint).timeout(Duration.ofSeconds(5))
+    private HttpRequest.Builder request(String path) {
+        return HttpRequest.newBuilder(URI.create(base + path)).timeout(Duration.ofSeconds(5))
                 .header("Accept", "application/json")
                 .header("Authorization", "Bearer " + token);
     }
@@ -46,11 +46,11 @@ public final class HttpScheduleClient {
     private Reply send(HttpRequest request, int expectedStatus) throws IOException, InterruptedException {
         var response = http.send(request, HttpResponse.BodyHandlers.ofString(UTF_8));
         int status = response.statusCode();
-        if (status != expectedStatus && status != 400 && status != 409)
-            throw new IOException("Attendance service could not complete the request");
+        if (status != expectedStatus && status != 400 && status != 404 && status != 409 && status != 503)
+            throw new IOException("Upstream service could not complete the request");
         String mediaType = response.headers().firstValue("Content-Type").orElse("").split(";", 2)[0].strip();
         if (!"application/json".equalsIgnoreCase(mediaType))
-            throw new IOException("Attendance service returned an unexpected response");
+            throw new IOException("Upstream service returned an unexpected response");
         return new Reply(status, response.body());
     }
 

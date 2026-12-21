@@ -1,12 +1,14 @@
 package software.ulpgc.attendance.web.infrastructure;
 
 import software.ulpgc.attendance.web.infrastructure.adapters.input.AttendanceWebServer;
-import software.ulpgc.attendance.web.infrastructure.adapters.output.HttpScheduleClient;
+import software.ulpgc.attendance.web.infrastructure.adapters.output.HttpJsonClient;
 
 import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.time.Duration;
+import java.util.HashMap;
+import java.util.Map;
 
 public final class Main {
     public static void main(String[] args) {
@@ -27,8 +29,12 @@ public final class Main {
             throw new IllegalArgumentException("Port must be between 1 and 65535");
         var http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
         try {
-            var schedules = new HttpScheduleClient(http, serviceUrl, System.getenv("ATTENDANCE_ADMIN_TOKEN"));
-            var server = new AttendanceWebServer(schedules, System.getenv("ATTENDANCE_ADMIN_WEB_PASSWORD"), port);
+            String token = System.getenv("ATTENDANCE_ADMIN_TOKEN");
+            if (token == null || token.isBlank())
+                throw new IllegalArgumentException("ATTENDANCE_ADMIN_TOKEN must be set");
+            var attendance = new HttpJsonClient(http, serviceUrl, token);
+            var server = new AttendanceWebServer(attendance, directories(http),
+                    System.getenv("ATTENDANCE_ADMIN_WEB_PASSWORD"), port);
             Runtime.getRuntime().addShutdownHook(new Thread(() -> {
                 server.close();
                 http.close();
@@ -39,5 +45,21 @@ public final class Main {
             http.close();
             throw e;
         }
+    }
+
+    private static Map<String, HttpJsonClient> directories(HttpClient http) {
+        var clients = new HashMap<String, HttpJsonClient>();
+        addDirectory(clients, http, "/api/employees", "EMPLOYEE", 8081);
+        addDirectory(clients, http, "/api/buildings", "BUILDING", 8083);
+        return clients;
+    }
+
+    private static void addDirectory(Map<String, HttpJsonClient> clients, HttpClient http, String path,
+                                     String name, int defaultPort) {
+        String token = System.getenv("ATTENDANCE_" + name + "_API_TOKEN");
+        if (token == null || token.isBlank())
+            return;
+        String url = System.getenv().getOrDefault("ATTENDANCE_" + name + "_SERVICE_URL", "http://127.0.0.1:" + defaultPort);
+        clients.put(path, new HttpJsonClient(http, URI.create(url), token));
     }
 }

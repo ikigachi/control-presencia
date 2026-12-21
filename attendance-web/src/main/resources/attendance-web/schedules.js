@@ -1,6 +1,5 @@
-"use strict";
+import { addDays, byId, calendarDate, element, periodEditor, post, request } from "./web.js";
 
-const byId = id => document.getElementById(id);
 const weekdays = ["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY"];
 const weekDays = byId("week-days");
 const rows = byId("schedule-rows");
@@ -10,7 +9,7 @@ const retry = byId("retry");
 const createButton = byId("new-schedule");
 const dialog = byId("schedule-dialog");
 const form = byId("schedule-form");
-const periodFields = byId("periods");
+const periods = periodEditor(byId("periods"), byId("add-period"));
 const error = byId("form-error");
 const success = byId("success-message");
 const save = byId("save-schedule");
@@ -23,24 +22,8 @@ const latest = new Map();
 let monday = currentMonday();
 
 function currentMonday() {
-    const fields = Object.fromEntries(new Intl.DateTimeFormat("en-US", {
-        timeZone: "Atlantic/Canary", year: "numeric", month: "numeric", day: "numeric"
-    }).formatToParts(new Date()).map(({ type, value }) => [type, value]));
-    const date = new Date(Date.UTC(Number(fields.year), Number(fields.month) - 1, Number(fields.day)));
+    const date = new Date(calendarDate());
     return addDays(date, -((date.getUTCDay() + 6) % 7));
-}
-
-function addDays(date, offset) {
-    const next = new Date(date);
-    next.setUTCDate(next.getUTCDate() + offset);
-    return next;
-}
-
-function element(tag, style = "", label = "") {
-    const node = document.createElement(tag);
-    node.className = style;
-    node.textContent = label;
-    return node;
 }
 
 function icon(name) {
@@ -109,23 +92,13 @@ function renderSchedules() {
     state.textContent = "No schedules yet. Use New schedule to create one.";
 }
 
-async function request(options) {
-    const response = await fetch("/api/schedules", options);
-    const contentType = response.headers.get("Content-Type") || "";
-    if (!response.ok) {
-        const body = contentType.includes("application/json") ? await response.json() : await response.text();
-        throw new Error(body?.message || (typeof body === "string" && body) || "The request failed.");
-    }
-    return response.json();
-}
-
 async function loadSchedules() {
     createButton.disabled = true;
     retry.hidden = true;
     state.hidden = false;
     state.textContent = "Loading schedules…";
     try {
-        const schedules = await request();
+        const schedules = await request("/api/schedules");
         latest.clear();
         schedules.forEach(remember);
         renderSchedules();
@@ -136,30 +109,9 @@ async function loadSchedules() {
     }
 }
 
-function updateRemoveButtons() {
-    const buttons = periodFields.querySelectorAll(".remove-period");
-    buttons.forEach((button, index) => {
-        button.disabled = buttons.length === 1;
-        button.setAttribute("aria-label", `Remove period ${index + 1}`);
-    });
-}
-
-function addPeriod() {
-    const fields = byId("period-template").content.firstElementChild.cloneNode(true);
-    fields.querySelector(".remove-period").addEventListener("click", () => {
-        fields.remove();
-        updateRemoveButtons();
-        byId("add-period").focus();
-    });
-    periodFields.append(fields);
-    updateRemoveButtons();
-    return fields;
-}
-
 function openForm() {
     form.reset();
-    periodFields.replaceChildren();
-    addPeriod();
+    periods.reset();
     error.hidden = true;
     success.hidden = true;
     dialog.showModal();
@@ -168,7 +120,7 @@ function openForm() {
 function busy(saving) {
     form.querySelectorAll("input, button").forEach(control => control.disabled = saving);
     if (!saving)
-        updateRemoveButtons();
+        periods.updateRemoveButtons();
     save.textContent = saving ? "Creating…" : "Create schedule";
 }
 
@@ -177,25 +129,16 @@ async function createSchedule(event) {
     if (save.disabled)
         return;
     const entries = new FormData(form);
-    const periods = Array.from(periodFields.children, fields => ({
-        start: fields.querySelector("[name=start]").value,
-        end: fields.querySelector("[name=end]").value,
-        endDayOffset: fields.querySelector("[name=nextDay]").checked ? 1 : 0
-    }));
     const definition = {
         name: entries.get("name").trim(),
         zone: entries.get("zone").trim(),
         workingDays: entries.getAll("workingDay"),
-        periods
+        periods: periods.values()
     };
     error.hidden = true;
     busy(true);
     try {
-        const created = await request({
-            method: "POST",
-            headers: { "Content-Type": "application/json", "X-Attendance-Request": "schedules" },
-            body: JSON.stringify(definition)
-        });
+        const created = await post("/api/schedules", definition);
         remember(created);
         renderSchedules();
         success.textContent = `${created.name} was created.`;
@@ -213,7 +156,6 @@ byId("previous-week").addEventListener("click", () => { monday = addDays(monday,
 byId("next-week").addEventListener("click", () => { monday = addDays(monday, 7); renderDates(); });
 byId("close-dialog").addEventListener("click", () => dialog.close());
 byId("cancel").addEventListener("click", () => dialog.close());
-byId("add-period").addEventListener("click", () => addPeriod().querySelector("input").focus());
 dialog.addEventListener("cancel", event => { if (save.disabled) event.preventDefault(); });
 form.addEventListener("submit", createSchedule);
 createButton.addEventListener("click", openForm);

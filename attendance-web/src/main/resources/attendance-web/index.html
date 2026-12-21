@@ -5,7 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Weekly schedules | Hotel Staff</title>
     <link rel="stylesheet" href="/styles.css">
-    <script defer src="/schedules.js"></script>
+    <script type="module" src="/schedules.js"></script>
+    <script type="module" src="/assignments.js"></script>
 </head>
 <body>
     <aside class="sidebar">
@@ -17,6 +18,7 @@
             <span class="nav-item" aria-disabled="true"><svg aria-hidden="true"><use href="/icons.svg#clock"></use></svg>Clock In/Out</span>
             <span class="nav-item" aria-disabled="true"><svg aria-hidden="true"><use href="/icons.svg#history"></use></svg>History</span>
             <a class="nav-item" href="/schedules" aria-current="page"><svg aria-hidden="true"><use href="/icons.svg#calendar"></use></svg>Schedules</a>
+            <a class="nav-subitem" href="#assignments">Assignments</a>
         </nav>
         <svg class="sidebar-sprig" aria-hidden="true"><use href="/icons.svg#sprig"></use></svg>
     </aside>
@@ -55,6 +57,40 @@
             </div>
             <p class="success-message" id="success-message" role="status" hidden></p>
         </section>
+        <section class="schedule-panel" id="assignments" aria-labelledby="assignments-title">
+            <div class="section-heading">
+                <h2 id="assignments-title">Schedule assignments</h2>
+                <button class="primary-button" id="new-assignment" type="button">
+                    <svg aria-hidden="true"><use href="/icons.svg#plus"></use></svg>Assign schedule
+                </button>
+            </div>
+            <form class="assignment-filters" id="assignment-filters">
+                <label>Employee ID<input name="employee" required autocomplete="off"></label>
+                <label>From<input type="date" name="from" required></label>
+                <label>To<input type="date" name="to" required></label>
+                <button class="secondary-button" type="submit">Find assignments</button>
+            </form>
+            <p class="load-state" id="assignment-feedback" role="status"></p>
+            <div class="table-scroll" id="assignment-table" tabindex="0" role="region" aria-label="Schedule assignments" hidden>
+                <table class="assignment-table">
+                    <thead><tr><th scope="col">Schedule</th><th scope="col">Hotel</th><th scope="col">Dates</th><th scope="col">Workday</th></tr></thead>
+                    <tbody id="assignment-rows"></tbody>
+                </table>
+            </div>
+            <section id="assigned-calendar" class="assigned-calendar" aria-labelledby="calendar-title" hidden>
+                <div class="section-heading">
+                    <h3 id="calendar-title">Effective workday</h3>
+                    <button class="secondary-button" id="new-exception" type="button" disabled>Add exception</button>
+                </div>
+                <p id="calendar-assignment" class="subtle"></p>
+                <form id="workday-form" class="workday-form">
+                    <label>Work date<input id="workday-date" type="date" name="date" required></label>
+                    <button class="secondary-button" type="submit">View day</button>
+                </form>
+                <p id="workday-feedback" role="status"></p>
+                <ul id="workday-periods" class="workday-periods"></ul>
+            </section>
+        </section>
     </main>
 
     <dialog id="schedule-dialog" aria-labelledby="dialog-title">
@@ -92,6 +128,57 @@
             <div class="dialog-actions">
                 <button class="secondary-button" id="cancel" type="button">Cancel</button>
                 <button class="primary-button" id="save-schedule" type="submit">Create schedule</button>
+            </div>
+        </form>
+    </dialog>
+
+    <dialog id="assignment-dialog" aria-labelledby="assignment-dialog-title">
+        <form id="assignment-form">
+            <div class="dialog-header">
+                <h2 id="assignment-dialog-title">Assign schedule</h2>
+                <button class="icon-button" type="button" aria-label="Close" data-close-dialog>
+                    <svg aria-hidden="true"><use href="/icons.svg#close"></use></svg>
+                </button>
+            </div>
+            <div class="form-fields">
+                <label>Employee<select name="employee" required></select></label>
+                <label>Hotel<select name="building" required></select></label>
+                <label class="full-field">Schedule version<select name="version" required></select></label>
+                <label>From<input type="date" name="from" required></label>
+                <label>To<input type="date" name="to" required></label>
+            </div>
+            <p class="form-error" id="assignment-error" role="alert" hidden></p>
+            <div class="dialog-actions">
+                <button class="secondary-button" type="button" data-close-dialog>Cancel</button>
+                <button class="primary-button" id="save-assignment" type="submit" disabled>Assign schedule</button>
+            </div>
+        </form>
+    </dialog>
+
+    <dialog id="exception-dialog" aria-labelledby="exception-dialog-title">
+        <form id="exception-form">
+            <div class="dialog-header">
+                <h2 id="exception-dialog-title">Add exception</h2>
+                <button class="icon-button" type="button" aria-label="Close" data-close-dialog>
+                    <svg aria-hidden="true"><use href="/icons.svg#close"></use></svg>
+                </button>
+            </div>
+            <p id="exception-date" class="subtle"></p>
+            <label>Change<select name="kind">
+                <option value="DAY_OFF">Day off</option>
+                <option value="REPLACEMENT">Replacement periods</option>
+            </select></label>
+            <fieldset id="replacement-fieldset" hidden disabled>
+                <legend>Replacement periods</legend>
+                <div id="replacement-periods"></div>
+                <button class="secondary-button add-period" id="add-replacement-period" type="button">
+                    <svg aria-hidden="true"><use href="/icons.svg#plus"></use></svg>Add period
+                </button>
+            </fieldset>
+            <p class="form-error" id="exception-error" role="alert" hidden></p>
+            <div class="dialog-actions">
+                <button class="secondary-button" type="button" data-close-dialog>Cancel</button>
+                <button class="primary-button" id="save-exception" type="submit">Save exception</button>
             </div>
         </form>
     </dialog>
