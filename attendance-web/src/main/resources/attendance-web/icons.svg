@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+    <symbol id="hotel" viewBox="0 0 132 61" stroke="none">
+        <path fill="currentColor" d="M37 18 63 7l26 11v9l16 7v17c8 2 15 1 24-2-9 10-29 12-51 8C50 52 27 44 3 55c10-9 19-12 34-13zM117 28c-7-10 1-23 2-27 4 10 5 19 3 25 6 8 3 15-3 15v9h-3v-9c-6-1-6-9 1-13"/>
+        <path fill="#17476d" d="M46 35v-8a4 4 0 0 1 8 0v8zm12 0v-8a4 4 0 0 1 8 0v8zm12 0v-8a4 4 0 0 1 8 0v8zm17 14V40a5 5 0 0 1 10 0v9z"/>
+    </symbol>
+    <symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l4 2"/></symbol>
+    <symbol id="calendar" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18m-13 4h.01m4 0h.01m4 0h.01m-8 3h.01m4 0h.01"/></symbol>
+    <symbol id="history" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18m-13 5h8"/></symbol>
+    <symbol id="left" viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></symbol>
+    <symbol id="right" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+    <symbol id="plus" viewBox="0 0 24 24"><path d="M12 4v16M4 12h16"/></symbol>
+    <symbol id="close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+    <symbol id="briefcase" viewBox="0 0 24 24"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M2 12h20"/></symbol>
+    <symbol id="restaurant" viewBox="0 0 24 24"><path d="M3 3v5a3 3 0 0 0 6 0V3m-3 0v18m14 0V3a4 4 0 0 0-4 4v5h4"/></symbol>
+    <symbol id="bell" viewBox="0 0 24 24"><path d="M2 19h20v3H2zM4 19V17a8 8 0 0 1 16 0v2m-8-10V5m-2 0h4"/></symbol>
+    <symbol id="sprig" viewBox="0 0 152 160" stroke="none">
+        <path fill="currentColor" d="M2 157C41 126 78 87 124 35l2 2C88 90 43 135 3 160zM31 131C13 123 12 108 16 96c14 6 24 19 15 35m17-16c14-20 38-15 44-13-7 15-28 23-44 13m4-8c-13-9-13-25-9-39 13 7 20 24 9 39m18-20c13-23 36-22 49-18-8 16-35 22-49 18m4-8C65 65 67 52 75 40c11 9 11 25-1 39m17-14c12-23 34-24 47-19-9 15-28 21-47 19m6-11c-8-16-3-31 6-40 8 13 5 29-6 40m15-12c6-18 17-28 35-30-4 16-17 26-35 30"/>
+    </symbol>
+</svg>

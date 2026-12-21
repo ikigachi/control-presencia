@@ -21,6 +21,7 @@
         <module>building-admin</module>
         <module>storer</module>
         <module>attendance-service</module>
+        <module>attendance-web</module>
     </modules>
 
     <properties>

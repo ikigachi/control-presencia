@@ -27,6 +27,7 @@ calculates daily attendance summaries from those records.
 | `storer` | ActiveMQ consumer, daily JSONL punch storage and the legacy text-log adapter. | Consume tracking messages and persist events. |
 | `punch-archive` | Shared JSONL reader and writer for daily punch files. | Preserve captured punches and their order. |
 | `attendance-service` | Protected schedule and attendance APIs, SQLite calendars and punch decisions, and a daily summary command. | Manage schedules and calculate attendance. |
+| `attendance-web` | Protected web page for creating and viewing weekly schedules. | Give hotel staff a browser interface for attendance workflows. |
 | `directory-client` | Shared HTTP adapter for employee and building lookups. | Validate registration status from tracking and attendance. |
 
 `tracking-service` and `storer` both depend on `attendance-core`; neither depends
@@ -785,6 +786,34 @@ For employees with no local assignments, presence uses the employee directory
 configuration to distinguish `OFF_DUTY` from `404 employee_not_found`.
 Unavailable SQLite or employee directory reads return `503 attendance_unavailable`.
 
+## Schedule definition page
+
+Start `attendance-service` on port 8086, then start `attendance-web` from the
+repository root. Give the web process the same `ATTENDANCE_ADMIN_TOKEN` as
+the API and set `ATTENDANCE_ADMIN_WEB_PASSWORD` for the browser sign-in.
+
+```powershell
+mvn -pl attendance-web package
+java -jar attendance-web/target/attendance-web-1.0-SNAPSHOT.jar http://127.0.0.1:8086 8087
+```
+
+In IntelliJ, use `software.ulpgc.attendance.web.infrastructure.Main` with
+module `attendance-web`, the repository root as the working directory and
+`http://127.0.0.1:8086 8087` as program arguments. Open
+[the schedules page](http://127.0.0.1:8087/schedules) and sign in as `admin`
+with the web password.
+
+Select **New schedule** to enter a name, time zone, working days and periods.
+Use **Add period** for a split shift and **Next day** for a period ending after
+midnight. In `Atlantic/Canary`, the hotel examples use 08:00–16:00 for
+Administration on weekdays, 10:00–14:00 and 18:00–22:00 for Restaurant on
+every day, and 22:00–06:00 with **Next day** for Reception on every day.
+
+The weekly grid displays the latest definition of each schedule and its
+recurring working days. The arrows change the calendar dates. The Java web
+server keeps the API token server-side and forwards schedule requests to
+`attendance-service`, which validates and stores the definitions in SQLite.
+
 ## Planned system architecture
 
 ```text
@@ -792,6 +821,7 @@ tracking-service -> ActiveMQ -> storer -> datalake
 datalake -> attendance-service -> SQLite
 employee-admin -> employee-service API
 building-admin -> building-service API
+attendance-web -> attendance-service API
 ```
 
 Service URLs, broker credentials, building identity and runtime storage settings
@@ -803,10 +833,10 @@ and serves the history and presence queries. Nginx routing remains pending.
 
 ## Remaining delivery requirements
 
-The final application must include three differentiated UI modules for attendance,
-history/incidence queries and schedule definition, in addition to employee/building
-administration. The attendance web pages need to connect to the capture and
-query APIs.
+The final application must include web pages for attendance, history and
+incidence queries, and schedule definition alongside employee and building
+administration. The schedule definition page is available. The assignment,
+clock-in and history workflows remain to be connected.
 
 The final README will add actual startup commands/configuration, HTTP and message
 contracts, implemented architecture, fictional seed data, all three required

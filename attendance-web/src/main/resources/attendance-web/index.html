@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Weekly schedules | Hotel Staff</title>
+    <link rel="stylesheet" href="/styles.css">
+    <script defer src="/schedules.js"></script>
+</head>
+<body>
+    <aside class="sidebar">
+        <a class="brand" href="/schedules">
+            <svg class="brand-mark" aria-hidden="true"><use href="/icons.svg#hotel"></use></svg>
+            <span>Hotel Staff</span>
+        </a>
+        <nav class="navigation" aria-label="Attendance">
+            <span class="nav-item" aria-disabled="true"><svg aria-hidden="true"><use href="/icons.svg#clock"></use></svg>Clock In/Out</span>
+            <span class="nav-item" aria-disabled="true"><svg aria-hidden="true"><use href="/icons.svg#history"></use></svg>History</span>
+            <a class="nav-item" href="/schedules" aria-current="page"><svg aria-hidden="true"><use href="/icons.svg#calendar"></use></svg>Schedules</a>
+        </nav>
+        <svg class="sidebar-sprig" aria-hidden="true"><use href="/icons.svg#sprig"></use></svg>
+    </aside>
+
+    <main>
+        <header class="page-header">
+            <img class="hotel-illustration" src="/mediterranean-hotel.webp" alt="">
+            <h1>Weekly schedules</h1>
+        </header>
+        <section class="schedule-panel" aria-label="Schedule definitions">
+            <div class="toolbar">
+                <div class="week-controls" aria-label="Calendar week">
+                    <button class="icon-button" id="previous-week" type="button" aria-label="Previous week">
+                        <svg aria-hidden="true"><use href="/icons.svg#left"></use></svg>
+                    </button>
+                    <span class="week-display">
+                        <svg aria-hidden="true"><use href="/icons.svg#calendar"></use></svg>
+                        <span id="week-range" aria-live="polite"></span>
+                    </span>
+                    <button class="icon-button" id="next-week" type="button" aria-label="Next week">
+                        <svg aria-hidden="true"><use href="/icons.svg#right"></use></svg>
+                    </button>
+                </div>
+                <button class="primary-button" id="new-schedule" type="button" disabled>
+                    <svg aria-hidden="true"><use href="/icons.svg#plus"></use></svg>New schedule
+                </button>
+            </div>
+            <div class="load-state" id="load-state" role="status">Loading schedules…</div>
+            <button class="secondary-button retry-button" id="retry" type="button" hidden>Try again</button>
+            <div class="table-scroll" id="table-scroll" tabindex="0" role="region" aria-label="Weekly schedule table" hidden>
+                <table>
+                    <caption class="visually-hidden">Weekly schedule definitions by working day</caption>
+                    <thead><tr id="week-days"><th scope="col">Schedule</th></tr></thead>
+                    <tbody id="schedule-rows"></tbody>
+                </table>
+            </div>
+            <p class="success-message" id="success-message" role="status" hidden></p>
+        </section>
+    </main>
+
+    <dialog id="schedule-dialog" aria-labelledby="dialog-title">
+        <form id="schedule-form">
+            <div class="dialog-header">
+                <h2 id="dialog-title">New schedule</h2>
+                <button class="icon-button" id="close-dialog" type="button" aria-label="Close">
+                    <svg aria-hidden="true"><use href="/icons.svg#close"></use></svg>
+                </button>
+            </div>
+            <div class="form-fields">
+                <label>Schedule name<input id="schedule-name" name="name" required autofocus autocomplete="off"></label>
+                <label>Time zone<input name="zone" value="Atlantic/Canary" required autocomplete="off"></label>
+            </div>
+            <fieldset>
+                <legend>Working days</legend>
+                <div class="day-options">
+                    <label><input type="checkbox" name="workingDay" value="MONDAY" checked>Mon</label>
+                    <label><input type="checkbox" name="workingDay" value="TUESDAY" checked>Tue</label>
+                    <label><input type="checkbox" name="workingDay" value="WEDNESDAY" checked>Wed</label>
+                    <label><input type="checkbox" name="workingDay" value="THURSDAY" checked>Thu</label>
+                    <label><input type="checkbox" name="workingDay" value="FRIDAY" checked>Fri</label>
+                    <label><input type="checkbox" name="workingDay" value="SATURDAY">Sat</label>
+                    <label><input type="checkbox" name="workingDay" value="SUNDAY">Sun</label>
+                </div>
+            </fieldset>
+            <fieldset>
+                <legend>Working periods</legend>
+                <div id="periods"></div>
+                <button class="secondary-button add-period" id="add-period" type="button">
+                    <svg aria-hidden="true"><use href="/icons.svg#plus"></use></svg>Add period
+                </button>
+            </fieldset>
+            <p class="form-error" id="form-error" role="alert" hidden></p>
+            <div class="dialog-actions">
+                <button class="secondary-button" id="cancel" type="button">Cancel</button>
+                <button class="primary-button" id="save-schedule" type="submit">Create schedule</button>
+            </div>
+        </form>
+    </dialog>
+
+    <template id="period-template">
+        <div class="period-fields">
+            <label>Start<input name="start" type="time" required></label>
+            <label>End<input name="end" type="time" required></label>
+            <label class="next-day-option"><input name="nextDay" type="checkbox">Next day</label>
+            <button class="icon-button remove-period" type="button">
+                <svg aria-hidden="true"><use href="/icons.svg#close"></use></svg>
+            </button>
+        </div>
+    </template>
+</body>
+</html>
