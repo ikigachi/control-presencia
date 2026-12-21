@@ -1,4 +1,4 @@
-import { addDays, byId, calendarDate, element, request } from "./web.js";
+import { addDays, byId, calendarDate, element, post, request } from "./web.js";
 
 const filters = byId("history-filters");
 const results = byId("history-results");
@@ -13,6 +13,16 @@ const incidences = {
     LATE_ARRIVAL: "Late arrival", EARLY_DEPARTURE: "Early departure", ABSENCE: "Absence", MISSING_EXIT: "Missing exit"
 };
 let search = 0;
+const justificationDialog = byId("justification-dialog");
+const reason = byId("justification-reason");
+const save = byId("save-justification");
+const close = byId("close-justifications");
+const audit = byId("justification-list");
+const error = byId("justification-error");
+let selectedFinding;
+let draft;
+let reading = 0;
+let saving = false;
 
 function metric(title, minutes, signed = false) {
     const item = element("div", "history-metric");
@@ -35,10 +45,87 @@ function periodCard(period) {
     card.append(heading, element("p", "subtle", statuses[period.status] || period.status), punches);
     if (period.incidences.length) {
         const notices = element("ul", "incidence-list");
-        period.incidences.forEach(value => notices.append(element("li", "incidence", incidences[value] || value)));
+        period.incidences.forEach(value => {
+            const finding = period.incidenceRefs?.find(item => item.kind === value);
+            const label = incidences[value] || value;
+            const entry = element("li");
+            if (finding) {
+                const button = element("button", "incidence", label);
+                button.type = "button";
+                button.title = "View or add a justification";
+                button.addEventListener("click", () => openJustifications(finding.id, label));
+                entry.append(button);
+            } else {
+                entry.append(element("span", "incidence", label));
+            }
+            notices.append(entry);
+        });
         card.append(notices);
     }
     return card;
+}
+
+function justificationPath() {
+    return `/api/incidences/${encodeURIComponent(selectedFinding)}/justifications`;
+}
+
+function renderAudit(entry) {
+    const item = element("li");
+    item.dataset.request = entry.requestId;
+    item.append(element("strong", "", entry.reason), element("span", "subtle",
+        `${entry.actor} · ${utc.format(new Date(entry.recordedAt))} UTC`));
+    return item;
+}
+
+async function openJustifications(id, label) {
+    selectedFinding = id;
+    const load = ++reading;
+    reason.value = draft?.incidence === id ? draft.reason : "";
+    error.hidden = true;
+    audit.replaceChildren();
+    const status = byId("justification-status");
+    status.textContent = "Loading justifications…";
+    byId("justification-incidence").textContent = label;
+    save.disabled = true;
+    justificationDialog.showModal();
+    try {
+        const entries = await request(justificationPath());
+        if (load !== reading || !justificationDialog.open)
+            return;
+        audit.replaceChildren(...entries.map(renderAudit));
+        status.textContent = entries.length ? "" : "No justifications recorded.";
+    } catch (failure) {
+        if (load === reading && justificationDialog.open)
+            status.textContent = failure.message;
+    } finally {
+        if (load === reading && justificationDialog.open)
+            save.disabled = false;
+    }
+}
+
+async function addJustification(event) {
+    event.preventDefault();
+    if (save.disabled)
+        return;
+    if (draft?.incidence !== selectedFinding || draft.reason !== reason.value)
+        draft = { incidence: selectedFinding, requestId: crypto.randomUUID(), reason: reason.value };
+    saving = true;
+    reason.disabled = save.disabled = close.disabled = true;
+    error.hidden = true;
+    try {
+        const entry = await post(justificationPath(), { requestId: draft.requestId, reason: draft.reason });
+        if (![...audit.children].some(item => item.dataset.request === entry.requestId))
+            audit.append(renderAudit(entry));
+        reason.value = "";
+        draft = null;
+        byId("justification-status").textContent = "Justification saved.";
+    } catch (failure) {
+        error.textContent = failure.message;
+        error.hidden = false;
+    } finally {
+        saving = false;
+        reason.disabled = save.disabled = close.disabled = false;
+    }
 }
 
 function dayCard(day) {
@@ -86,4 +173,7 @@ const today = calendarDate();
 filters.elements.from.value = addDays(new Date(today), -6).toISOString().slice(0, 10);
 filters.elements.to.value = today;
 filters.addEventListener("submit", loadHistory);
+byId("justification-form").addEventListener("submit", addJustification);
+close.addEventListener("click", () => justificationDialog.close());
+justificationDialog.addEventListener("cancel", event => { if (saving) event.preventDefault(); });
 loadHistory();

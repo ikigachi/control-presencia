@@ -22,6 +22,8 @@ public final class AttendanceWebServer implements AutoCloseable {
     private static final Pattern ASSIGNMENT_ACTION = Pattern.compile("/api/assignments/" + UUID_PATH + "/(workday|exceptions)");
     private static final Pattern ATTENDANCE_LOOKUP = Pattern.compile("/api/punches/" + UUID_PATH
             + "|/api/presence/[A-Za-z0-9][A-Za-z0-9._-]*");
+    private static final Pattern JUSTIFICATIONS = Pattern.compile("/api/incidences/" + UUID_PATH
+            + "~[0-9]{4}-[0-9]{2}-[0-9]{2}~-?[0-9]+~[0-9]+~[A-Z_]+/justifications");
     private static final Map<String, String> ASSETS = Map.of(
             "/styles.css", "text/css; charset=UTF-8",
             "/schedules.js", "text/javascript; charset=UTF-8",
@@ -106,6 +108,8 @@ public final class AttendanceWebServer implements AutoCloseable {
             forward(exchange, attendance, path, "exceptions".equals(action.group(1)) ? Methods.CREATE : Methods.READ);
         else if (ATTENDANCE_LOOKUP.matcher(path).matches())
             forward(exchange, attendance, path, Methods.READ);
+        else if (JUSTIFICATIONS.matcher(path).matches())
+            forward(exchange, attendance, path, Methods.CREATE);
         else
             error(exchange, 404, "Page not found.");
     }

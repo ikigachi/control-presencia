@@ -32,6 +32,17 @@ class AttendanceWebTest {
         assertEquals(405, postAt("/api/attendance", "{}").statusCode());
     }
 
+    @Test
+    void forwardsIncidenceHistoryAndJustificationThroughTheProtectedGateway() throws Exception {
+        String path = "/api/incidences/11111111-2222-4333-8444-555555555555~2026-12-14~1797235200~0~LATE_ARRIVAL/justifications";
+        assertEquals(401, send(request(path, false).GET().build()).statusCode());
+        assertEquals(200, send(request(path, true).GET().build()).statusCode());
+        assertEquals(path, forwardedTarget.get());
+        assertEquals(201, postAt(path, "{\"reason\":\"Transport delay\"}").statusCode());
+        assertEquals("Bearer " + TOKEN, authorization.get());
+        assertEquals(404, postAt("/api/incidences/other/justifications", "{}").statusCode());
+    }
+
     private static final String TOKEN = "schedule-api-test-token";
     private static final String PASSWORD = "schedule-web-test-password";
     private static final String DIRECTORY_TOKEN = "directory-test-token";

@@ -367,7 +367,10 @@ legend { padding: 0 .25rem; font-weight: 700; }
 .history-period h3 { margin: 0; font-size: .98rem; }
 .history-period .history-totals { gap: .85rem 2rem; }
 .incidence-list { display: flex; flex-wrap: wrap; gap: .35rem; padding: 0; margin: 0; list-style: none; }
-.incidence { padding: .27rem .54rem; border-radius: .5rem; color: #682c20; background: #fae5d6; font-size: .88rem; font-weight: 650; }
+.incidence { display: inline-block; padding: .27rem .54rem; border: 1px solid #edc1af; border-radius: .5rem; color: #682c20; background: #fae5d6; font-size: .88rem; font-weight: 650; }
+button.incidence:hover { background: #f5d0bd; }
+#justification-reason { display: block; width: 100%; padding: .65rem; margin-top: .35rem; resize: vertical; font: inherit; color: var(--ink); border: 1px solid var(--line); border-radius: .55rem; }
+#justification-list { margin-bottom: 1rem; overflow-wrap: anywhere; }
 
 .visually-hidden {
     position: absolute;

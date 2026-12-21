@@ -864,6 +864,10 @@ days with a finding. Daily results include expected, worked and signed deviation
 minutes. Each period shows its status and accepted punches in UTC. An incomplete
 day is marked provisional.
 
+Select an incidence label to view its previous justifications and enter a
+reason. Saved reasons appear with their actor and recording time in the same
+dialog. Expected, worked and deviation minutes remain visible in the history.
+
 The history API also returns a stable `incidenceRefs[].id` for each finding.
 The protected `GET /api/incidences/{id}/justifications` lists its recorded
 reasons. Posting to that route with a UUID `requestId` and a nonblank `reason`

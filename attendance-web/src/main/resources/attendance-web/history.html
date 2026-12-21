@@ -37,5 +37,24 @@
         </section>
         <section id="history-results" class="history-results" aria-label="Attendance results"></section>
     </main>
+    <dialog id="justification-dialog" aria-labelledby="justification-title">
+        <form id="justification-form">
+            <div class="dialog-header">
+                <h2 id="justification-title">Incidence justifications</h2>
+                <button class="icon-button" id="close-justifications" type="button" aria-label="Close">
+                    <svg aria-hidden="true"><use href="/icons.svg#close"></use></svg>
+                </button>
+            </div>
+            <p id="justification-incidence" class="subtle"></p>
+            <p id="justification-status" role="status"></p>
+            <ol id="justification-list" class="recent-punches"></ol>
+            <label for="justification-reason">Reason</label>
+            <textarea id="justification-reason" name="reason" rows="3" required></textarea>
+            <p id="justification-error" class="form-error" role="alert" hidden></p>
+            <div class="dialog-actions">
+                <button class="primary-button" id="save-justification" type="submit">Save justification</button>
+            </div>
+        </form>
+    </dialog>
 </body>
 </html>
