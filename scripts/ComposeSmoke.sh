@@ -25,7 +25,8 @@ cleanup() {
 trap cleanup EXIT
 
 request() {
-    curl --silent --show-error --fail --max-time 6 --noproxy '*' "${resolve[@]}" +        --user "admin:$ATTENDANCE_ADMIN_WEB_PASSWORD" "$@"
+    local options=(--silent --show-error --fail --max-time 6 --noproxy '*')
+    curl "${options[@]}" "${resolve[@]}" --user "admin:$ATTENDANCE_ADMIN_WEB_PASSWORD" "$@"
 }
 
 await_response() {
@@ -80,7 +81,9 @@ register "$employees" employees employee-compose 'Compose Employee'
 register "$buildings" buildings hotel-001 'Compose Hotel'
 await_response "$web/api/employees" 'employee-compose' >/dev/null
 await_response "$web/api/punches/configuration" 'hotel-001' >/dev/null
-request -H 'X-Attendance-Request: schedules' -H 'Content-Type: application/json' +    --data '{"name":"Compose schedule","zone":"UTC","workingDays":["MONDAY"],"periods":[{"start":"08:00","end":"16:00","endDayOffset":0}]}' +    "$web/api/schedules" | grep -q 'Compose schedule'
+schedule='{"name":"Compose schedule","zone":"UTC","workingDays":["MONDAY"],"periods":[{"start":"08:00","end":"16:00","endDayOffset":0}]}'
+headers=(-H 'X-Attendance-Request: schedules' -H 'Content-Type: application/json')
+request "${headers[@]}" --data "$schedule" "$web/api/schedules" | grep -q 'Compose schedule'
 
 "${compose[@]}" up -d --no-build --no-deps --force-recreate employee-service building-service attendance-service
 await_response "$employees/" 'Compose Employee' >/dev/null
@@ -91,14 +94,13 @@ for service in attendance-web employee-admin building-admin; do
     grep -Fxq "$service" <<< "$catalog"
     address=$(app_address "$service")
     answer=$(lookup "$service")
-    grep -Fq "$address" <<< "$answer"
+    grep -Fwq "$address" <<< "$answer"
 done
 
-old_address=$(app_address attendance-web)
 "${compose[@]}" stop attendance-web
 for ((attempt = 0; attempt < 15; attempt++)); do
     answer=$(lookup attendance-web 2>&1 || :)
-    if [[ "$answer" != *"$old_address"* ]]; then
+    if [[ "$answer" == *NXDOMAIN* || "$answer" == *'No answer'* ]]; then
         break
     fi
     sleep 1
@@ -108,6 +110,6 @@ test "$(curl --silent --noproxy '*' "${resolve[@]}" --output /dev/null --max-tim
 "${compose[@]}" up -d --no-build --no-deps --force-recreate attendance-web
 await_response "$web/schedules" 'Weekly schedules' >/dev/null
 answer=$(lookup attendance-web)
-grep -Fq "$(app_address attendance-web)" <<< "$answer"
+grep -Fwq "$(app_address attendance-web)" <<< "$answer"
 await_response "$web/api/schedules" 'Compose schedule' >/dev/null
 printf 'Nginx routed the three web applications and recovered after attendance-web was recreated.\n'
