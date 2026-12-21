@@ -710,6 +710,20 @@ unmatched entry stays pending through the exit window and becomes a missing
 exit once the window closes. Open or missing shifts contribute zero worked
 time and make the day's totals provisional.
 
+### Query attendance history
+
+The attendance API accepts the same administrator bearer token as the schedule
+routes. Use `GET /api/attendance?from=2026-12-14&to=2026-12-15` for an inclusive
+range of local work dates. Add `employee=employee-001` to select one employee
+and `incidentsOnly=true` to select days with at least one incidence.
+
+The response is a JSON array ordered by work date and employee. Each record
+contains the assignment and schedule version, daily minute totals, a
+provisional flag and scheduled periods with their accepted punch IDs and
+incidences. A successful search with no matching workdays returns `[]`.
+Invalid query parameters return `400`. Unavailable attendance data returns
+`503 attendance_unavailable`.
+
 ## Planned system architecture
 
 ```text

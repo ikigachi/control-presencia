@@ -19,7 +19,7 @@ final class DailySummaryReport {
             var assignment = summary.assignment();
             output.printf("%s at %s | expected %d min | worked %d min | deviation %+d min%s%n",
                     assignment.employee(), assignment.building(), summary.expected().toMinutes(),
-                    summary.worked().toMinutes(), signedMinutes(summary.deviation()),
+                    summary.worked().toMinutes(), summary.deviationMinutes(),
                     summary.provisional() ? " | provisional" : "");
             if (summary.periods().isEmpty())
                 output.println("  Off duty");
@@ -44,7 +44,4 @@ final class DailySummaryReport {
         }
     }
 
-    private static long signedMinutes(Duration duration) {
-        return duration.isNegative() ? -duration.negated().toMinutes() : duration.toMinutes();
-    }
 }

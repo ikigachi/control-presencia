@@ -6,6 +6,7 @@ import software.ulpgc.attendance.schedule.application.domain.model.ScheduleAssig
 
 import java.time.Duration;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -32,6 +33,11 @@ public record DailyAttendance(ScheduleAssignment assignment, LocalDate workDate,
 
     public Duration deviation() {
         return worked().minus(expected());
+    }
+
+    public long deviationMinutes() {
+        Duration deviation = deviation();
+        return deviation.isNegative() ? -deviation.negated().toMinutes() : deviation.toMinutes();
     }
 
     public boolean provisional() {
@@ -65,6 +71,23 @@ public record DailyAttendance(ScheduleAssignment assignment, LocalDate workDate,
                     .map(punch -> Duration.between(punch.punch().event().ts(), planned.times().end()))
                     .orElse(Duration.ZERO);
         }
+
+        public List<Incidence> incidences() {
+            var result = new ArrayList<Incidence>(2);
+            if (entry.filter(EntryAccepted::lateArrival).isPresent())
+                result.add(Incidence.LATE_ARRIVAL);
+            if (exit.filter(ExitAccepted::earlyDeparture).isPresent())
+                result.add(Incidence.EARLY_DEPARTURE);
+            if (status == Status.ABSENT)
+                result.add(Incidence.ABSENCE);
+            if (status == Status.MISSING_EXIT)
+                result.add(Incidence.MISSING_EXIT);
+            return List.copyOf(result);
+        }
+    }
+
+    public enum Incidence {
+        LATE_ARRIVAL, EARLY_DEPARTURE, ABSENCE, MISSING_EXIT
     }
 
     public enum Status {

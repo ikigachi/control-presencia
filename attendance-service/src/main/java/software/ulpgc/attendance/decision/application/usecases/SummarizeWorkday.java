@@ -4,6 +4,7 @@ import software.ulpgc.attendance.decision.application.domain.model.AssignedPerio
 import software.ulpgc.attendance.decision.application.domain.model.DailyAttendance;
 import software.ulpgc.attendance.decision.application.domain.model.DailyAttendance.PeriodAttendance;
 import software.ulpgc.attendance.decision.application.domain.model.DailyAttendance.Status;
+import software.ulpgc.attendance.decision.application.domain.model.HistoryQuery;
 import software.ulpgc.attendance.decision.application.domain.model.PunchDecision.Accepted;
 import software.ulpgc.attendance.decision.application.domain.model.PunchDecision.EntryAccepted;
 import software.ulpgc.attendance.decision.application.domain.model.PunchDecision.ExitAccepted;
@@ -16,6 +17,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -33,21 +35,34 @@ public final class SummarizeWorkday {
     }
 
     public List<DailyAttendance> summarize(LocalDate date) throws IOException {
-        var workday = source.read(date);
+        return summarize(HistoryQuery.builder().between(date, date).build());
+    }
+
+    public List<DailyAttendance> summarize(HistoryQuery query) throws IOException {
+        var workday = source.read(query);
         Instant now = clock.instant();
         var punches = pair(workday.punchesInStorageOrder(), now);
         var employees = workday.calendars().stream().collect(groupingBy(calendar -> calendar.assignment().employee()));
         var summaries = new ArrayList<DailyAttendance>();
         for (var calendar : workday.calendars()) {
             var assignment = calendar.assignment();
-            if (assignment.period().contains(date)) {
-                var employeeCalendar = new EffectiveCalendar(assignment.employee(), employees.get(assignment.employee()));
-                summaries.add(summarize(calendar, employeeCalendar, date, now, punches));
+            if (!assignment.period().overlaps(query.dates()))
+                continue;
+            var employeeCalendar = new EffectiveCalendar(assignment.employee(), employees.get(assignment.employee()));
+            LocalDate first = assignment.period().from().isAfter(query.dates().from())
+                    ? assignment.period().from() : query.dates().from();
+            LocalDate last = assignment.period().to().isBefore(query.dates().to())
+                    ? assignment.period().to() : query.dates().to();
+            for (var date = first; !date.isAfter(last); date = date.plusDays(1)) {
+                var summary = summarize(calendar, employeeCalendar, date, now, punches);
+                if (!query.incidentsOnly() || summary.periods().stream().anyMatch(period -> !period.incidences().isEmpty()))
+                    summaries.add(summary);
             }
         }
         if (!punches.isEmpty())
             throw new IOException("An accepted punch refers to a period missing from the workday calendar");
-        return List.copyOf(summaries);
+        return summaries.stream().sorted(Comparator.comparing(DailyAttendance::workDate)
+                .thenComparing(summary -> summary.assignment().employee())).toList();
     }
 
     private static DailyAttendance summarize(AssignmentCalendar calendar, EffectiveCalendar employeeCalendar,

@@ -5,6 +5,7 @@ import software.ulpgc.attendance.archive.infrastructure.adapters.output.JsonlPun
 import software.ulpgc.attendance.decision.application.usecases.EvaluatePunch;
 import software.ulpgc.attendance.decision.application.usecases.ImportArchivedPunches;
 import software.ulpgc.attendance.decision.application.usecases.SummarizeWorkday;
+import software.ulpgc.attendance.decision.infrastructure.adapters.input.AttendanceQueryApi;
 import software.ulpgc.attendance.directory.infrastructure.HttpRegistrationLookup;
 import software.ulpgc.attendance.directory.infrastructure.HttpRegistrationLookup.Directory;
 import software.ulpgc.attendance.schedule.application.domain.model.WorkSchedule;
@@ -100,6 +101,8 @@ public final class Main {
                 api.createServer(config -> {
                     new AssignmentApi(assignments).registerRoutes(config);
                     new ScheduleExceptionApi(assignments).registerRoutes(config);
+                    var summaries = new SummarizeWorkday(new SqliteWorkdayReader(Path.of(database)), clock);
+                    new AttendanceQueryApi(summaries).registerRoutes(config);
                     if (worker != null) {
                         config.events.serverStarted(worker::start);
                         config.events.serverStopping(worker::close);

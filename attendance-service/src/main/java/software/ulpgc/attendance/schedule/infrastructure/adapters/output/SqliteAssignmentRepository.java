@@ -1,5 +1,6 @@
 package software.ulpgc.attendance.schedule.infrastructure.adapters.output;
 
+import software.ulpgc.attendance.decision.application.domain.model.HistoryQuery;
 import software.ulpgc.attendance.schedule.application.domain.model.AssignmentPeriod;
 import software.ulpgc.attendance.schedule.application.domain.model.AssignmentCalendar;
 import software.ulpgc.attendance.schedule.application.domain.model.ScheduleAssignment;
@@ -101,15 +102,18 @@ public final class SqliteAssignmentRepository implements AssignmentRepository {
         }
     }
 
-    static List<AssignmentCalendar> calendarsForWorkday(Connection connection, LocalDate date) throws SQLException {
+    static List<AssignmentCalendar> calendarsForHistory(Connection connection, HistoryQuery query) throws SQLException {
         try (var statement = connection.prepareStatement(SELECTION + """
                 WHERE a.employee_id IN (
                     SELECT employee_id FROM schedule_assignments WHERE valid_from <= ? AND valid_to >= ?
+                    AND (? IS NULL OR employee_id = ?)
                 )
                 ORDER BY a.employee_id, a.valid_from
                 """)) {
-            statement.setString(1, date.toString());
-            statement.setString(2, date.toString());
+            statement.setString(1, query.dates().to().toString());
+            statement.setString(2, query.dates().from().toString());
+            statement.setString(3, query.employee().orElse(null));
+            statement.setString(4, query.employee().orElse(null));
             return readCalendars(connection, statement);
         }
     }
