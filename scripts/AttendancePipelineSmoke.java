@@ -33,6 +33,7 @@ class AttendancePipelineSmoke implements AutoCloseable {
             "ATTENDANCE_ADMIN_TOKEN", apiToken,
             "TRACKING_EMPLOYEE_API_TOKEN", apiToken,
             "TRACKING_BUILDING_API_TOKEN", apiToken,
+            "TRACKING_SUBMISSION_TOKEN", apiToken,
             "ACTIVEMQ_CONNECTION_USER", "attendance",
             "ACTIVEMQ_CONNECTION_PASSWORD", randomPassword(),
             "ACTIVEMQ_WEB_USER", "attendanceconsole",
@@ -58,9 +59,7 @@ class AttendancePipelineSmoke implements AutoCloseable {
             run(compose("up", "-d", "--wait", "--wait-timeout", "60", "broker"), 150).requireSuccess();
             URI employee = startDirectory(http, "employee-service", "employees", EMPLOYEE);
             URI building = startDirectory(http, "building-service", "buildings", BUILDING);
-            Path tracking = configuration("tracking.json", Map.of(
-                    "building", BUILDING, "source", SOURCE, "employeeServiceUrl", employee,
-                    "buildingServiceUrl", building, "broker", Map.of("url", brokerUrl(), "queue", QUEUE)));
+            Path tracking = trackingConfiguration("tracking.json", employee, building, brokerUrl());
             UUID entry = capture(tracking, "in");
             UUID exit = capture(tracking, "out");
             var rejected = run(javaCommand("tracking-service", tracking.toString(), "unknown-employee;in"), 20);
@@ -69,18 +68,33 @@ class AttendancePipelineSmoke implements AutoCloseable {
             System.out.println("Tracking published entry and exit and rejected the unknown employee");
 
             run(compose("up", "-d", "--wait", "--wait-timeout", "60", "--force-recreate", "broker"), 100).requireSuccess();
+            String recreatedBroker = brokerUrl();
             Path storer = configuration("storer.json", Map.of(
-                    "brokerUrl", brokerUrl(), "queue", QUEUE, "dataLakeRoot", lake.toString()));
+                    "brokerUrl", recreatedBroker, "queue", QUEUE, "dataLakeRoot", lake.toString()));
             var first = startStorer(storer, "storer-first.log");
             var reader = new JsonlPunchReader(lake);
             await(first, "two archived punches", () -> reader.readAll().size() == 2);
             String firstRead = checkArchive(entry, exit);
             stop(first.process());
 
+            UUID webPunch = UUID.randomUUID();
+            Path webTracking = trackingConfiguration("tracking-web.json", employee, building, recreatedBroker);
+            var trackingService = startTracking(http, webTracking, "tracking-first.log");
+            requireQueued(submit(http, trackingService.endpoint(), webPunch, "in"), webPunch);
+            require(firstRead.equals(checkArchive(entry, exit)), "A stopped storer changed the archive");
+            stop(trackingService.process());
+            var restarted = startTracking(http, webTracking, "tracking-restart.log");
+            requireQueued(submit(http, restarted.endpoint(), webPunch, "in"), webPunch);
+            require(submit(http, restarted.endpoint(), webPunch, "out").statusCode() == 409,
+                    "A changed web submission must conflict after restart");
+
             var second = startStorer(storer, "storer-restart.log");
-            require(firstRead.equals(checkArchive(entry, exit)), "History changed after reopening the storer");
+            await(second, "the archived web punch", () -> reader.readAll().size() == 3);
+            String finalRead = checkArchive(entry, exit, webPunch);
+            require(finalRead.lines().limit(2).toList().equals(firstRead.lines().toList()),
+                    "History changed after reopening the storer");
             require(second.process().isAlive(), "The storer stopped after restart");
-            System.out.println("Both punches survived broker replacement and were read once after storer restart");
+            System.out.println("CLI punches survived broker replacement and the web punch was archived once after both restarts");
         }
     }
 
@@ -92,13 +106,9 @@ class AttendancePipelineSmoke implements AutoCloseable {
     }
 
     private URI startDirectory(HttpClient http, String module, String resource, String id) throws Exception {
-        int port;
-        try (var socket = new ServerSocket(0, 0, InetAddress.getByName("127.0.0.1"))) {
-            port = socket.getLocalPort();
-        }
-        URI base = URI.create("http://127.0.0.1:" + port);
+        URI base = localAddress();
         URI endpoint = base.resolve("/api/" + resource);
-        var service = start(javaCommand(module, Integer.toString(port), work.resolve(resource + ".json").toString()),
+        var service = start(javaCommand(module, Integer.toString(base.getPort()), work.resolve(resource + ".json").toString()),
                 work.resolve(module + ".log"));
         await(service, module, () -> send(http, request(endpoint).GET().build()).statusCode() == 200);
         var response = send(http, request(endpoint).header("Content-Type", "application/json")
@@ -106,6 +116,12 @@ class AttendancePipelineSmoke implements AutoCloseable {
                 .build());
         require(response.statusCode() == 201, "Registration failed for " + resource + ": HTTP " + response.statusCode());
         return base;
+    }
+
+    private static URI localAddress() throws IOException {
+        try (var socket = new ServerSocket(0, 0, InetAddress.getByName("127.0.0.1"))) {
+            return URI.create("http://127.0.0.1:" + socket.getLocalPort());
+        }
     }
 
     private HttpRequest.Builder request(URI target) {
@@ -130,18 +146,44 @@ class AttendancePipelineSmoke implements AutoCloseable {
                 .orElseThrow(() -> new IOException("Tracking did not confirm the " + type + " punch"));
     }
 
+    private RunningTracking startTracking(HttpClient http, Path config, String logName) throws Exception {
+        URI base = localAddress();
+        URI endpoint = base.resolve("/api/punches");
+        var service = start(javaCommand("tracking-service", "serve", Integer.toString(base.getPort()),
+                config.toString(), work.resolve("web-submissions.sqlite").toString()), work.resolve(logName));
+        await(service, "tracking HTTP", () -> send(http, HttpRequest.newBuilder(endpoint).timeout(Duration.ofSeconds(2))
+                .POST(HttpRequest.BodyPublishers.noBody()).build()).statusCode() == 401);
+        return new RunningTracking(service.process(), endpoint);
+    }
+
+    private HttpResponse<String> submit(HttpClient http, URI endpoint, UUID id, String type) throws Exception {
+        var request = request(endpoint).timeout(Duration.ofSeconds(15)).header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(JSON.toJson(Map.of("eventId", id, "employee", EMPLOYEE, "type", type))))
+                .build();
+        return http.send(request, HttpResponse.BodyHandlers.ofString());
+    }
+
+    private static void requireQueued(HttpResponse<String> response, UUID id) throws IOException {
+        require(response.statusCode() == 202, "Expected HTTP 202 from tracking, got " + response.statusCode());
+        var result = JsonParser.parseString(response.body()).getAsJsonObject();
+        require(id.toString().equals(result.get("eventId").getAsString())
+                && "queued".equals(result.get("status").getAsString()), "Unexpected tracking submission response");
+    }
+
     private RunningService startStorer(Path config, String logName) throws Exception {
         var storer = start(javaCommand("storer", config.toString()), work.resolve(logName));
         await(storer, "storer", () -> Files.readString(storer.log()).contains("Consuming punches from " + QUEUE));
         return storer;
     }
 
-    private String checkArchive(UUID entry, UUID exit) throws Exception {
+    private String checkArchive(UUID entry, UUID exit, UUID... web) throws Exception {
         String output = run(javaCommand("storer", "--read", lake.toString()), 20).requireSuccess();
         List<String> lines = output.lines().toList();
-        require(lines.size() == 2, "Expected exactly two archived punches, got " + lines.size());
+        require(lines.size() == 2 + web.length, "Unexpected number of archived punches: " + lines.size());
         checkRecord(lines.get(0), entry, "in", 1);
         checkRecord(lines.get(1), exit, "out", 2);
+        for (int i = 0; i < web.length; i++)
+            checkRecord(lines.get(2 + i), web[i], "in", 3 + i);
         return output;
     }
 
@@ -158,6 +200,11 @@ class AttendancePipelineSmoke implements AutoCloseable {
 
     private Path configuration(String name, Map<String, ?> values) throws IOException {
         return Files.writeString(work.resolve(name), JSON.toJson(values));
+    }
+
+    private Path trackingConfiguration(String name, URI employee, URI building, String broker) throws IOException {
+        return configuration(name, Map.of("building", BUILDING, "source", SOURCE, "employeeServiceUrl", employee,
+                "buildingServiceUrl", building, "broker", Map.of("url", broker, "queue", QUEUE)));
     }
 
     private List<String> compose(String... args) {
@@ -225,6 +272,9 @@ class AttendancePipelineSmoke implements AutoCloseable {
     }
 
     private record RunningService(Process process, Path log) {
+    }
+
+    private record RunningTracking(Process process, URI endpoint) {
     }
 
     private record CommandResult(int status, String output, Path log) {

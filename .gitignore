@@ -47,6 +47,7 @@ bin/
 /employee-service/data/
 /building-service/data/
 /attendance-service/data/
+/tracking-service/data/
 **/configuration.local.json
 **/configuration.local.yaml
 **/configuration.local.yml

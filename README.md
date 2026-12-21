@@ -6,9 +6,10 @@ reception shifts, including overnight work.
 
 ## Current implementation
 
-The Maven modules share an event model. Tracking validates simulated punches
-through the employee and building APIs, then prints JSON or sends it to
-ActiveMQ. Both APIs and their web administration apps are available locally.
+The Maven modules share an event model. Tracking validates CLI and HTTP punches
+through the employee and building APIs. The CLI can print JSON, and both capture
+methods can send punches to ActiveMQ. Both directory APIs and their web
+administration apps are available locally.
 The storer consumes queued punches and writes them to the JSONL data lake.
 The attendance service stores weekly hotel schedules, dated employee
 assignments, workday exceptions and imported punch decisions in SQLite. It
@@ -17,7 +18,7 @@ calculates daily attendance summaries from those records.
 | Module | Current contents | Intended responsibility |
 | --- | --- | --- |
 | `attendance-core` | Validated employee, building and event records; tracking types. | Shared domain types without infrastructure dependencies. |
-| `tracking-service` | Runnable simulation with JSON configuration, registration lookups and console or ActiveMQ publication. | Capture, validate and publish attendance events. |
+| `tracking-service` | CLI simulation, protected HTTP submissions, registration lookups and ActiveMQ publication. | Capture, validate and publish attendance events. |
 | `employee-service` | Local HTTP API for employee registration, lookup, listing and deactivation. | Employee administration API. |
 | `building-service` | Local HTTP API for building registration, lookup, listing and deactivation. | Building administration API. |
 | `employee-admin` | Web page for listing, registering and deactivating employees through a Java server. | Protected employee administration application. |
@@ -406,6 +407,43 @@ cannot confirm the send, tracking reports the error and exits with status 1.
 Running the command again creates a new punch, so it may duplicate a send
 whose confirmation was lost.
 
+### Submit a punch over HTTP
+
+Start the employee and building APIs and the ActiveMQ broker. Use the same
+tracking configuration with its `broker` section and the same directory and
+broker environment variables as the CLI. Set a separate `TRACKING_SUBMISSION_TOKEN`
+for the caller of this endpoint.
+
+```powershell
+$env:TRACKING_SUBMISSION_TOKEN = Read-Host 'Tracking submission token'
+java -jar tracking-service/target/tracking-service-1.0-SNAPSHOT-app.jar serve 8085 tracking-service/configuration.local.json
+```
+
+In IntelliJ, use `software.ulpgc.attendance.tracking.infrastructure.Main` with
+the `tracking-service` module, repository root as the working directory and
+`serve 8085 tracking-service/configuration.local.json` as program arguments.
+The service listens on loopback. The optional fourth argument changes the
+local database from `tracking-service/data/submissions.sqlite`. Keep that
+database across restarts so the service can recognize retried events.
+
+Send `POST /api/punches` with the submission token. Generate one UUID per
+deliberate action. The service supplies the timestamp, device and building.
+
+```powershell
+$token = Read-Host 'Tracking submission token'
+$body = @{ eventId = [guid]::NewGuid().ToString(); employee = 'employee-001'; type = 'in' } | ConvertTo-Json
+Invoke-RestMethod -Uri 'http://127.0.0.1:8085/api/punches' -Method Post `
+  -Headers @{ Authorization = "Bearer $token" } -ContentType 'application/json' -Body $body
+```
+
+The confirmation is `202` with the event ID and `status: "queued"`. Query
+`GET /api/punches/{eventId}` on the attendance service for the eventual decision.
+Retry an interrupted request or a `503 delivery_unconfirmed` using the same
+body. A retry preserves the original timestamp. A confirmed retry returns
+the same response, and reusing an ID for changed content returns
+`409 event_id_conflict`. If ActiveMQ received a send whose confirmation was
+lost, the archive stores the retried event only once.
+
 ## JSONL data lake
 
 `JsonlPunchStore` accepts a `CapturedPunch` through the `CapturedPunchStore`
@@ -486,9 +524,11 @@ The check launches an isolated Compose project on a temporary port, registers
 a fictional employee and hotel, queues an entry and an exit, and checks that
 an unknown employee is rejected. It replaces the broker container with the
 same message volume, starts the storer and reads both archived punches in
-order. It then restarts the storer and compares the output. The check removes
-its own broker and volume, with diagnostics and JSONL fixtures available
-under `target/pipeline-*`.
+order. It submits a third punch over HTTP with the storer stopped, retries
+the same ID after restarting tracking, then verifies that the storer
+archives it once and preserves the earlier records. The check removes its
+own broker and volume, with diagnostics and JSONL fixtures available under
+`target/pipeline-*`.
 
 ## Hotel schedules
 
