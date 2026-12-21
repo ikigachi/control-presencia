@@ -11,6 +11,7 @@ export ATTENDANCE_BUILDING_API_TOKEN="$(cat /proc/sys/kernel/random/uuid)"
 export ATTENDANCE_ADMIN_WEB_PASSWORD="$(cat /proc/sys/kernel/random/uuid)"
 export TRACKING_SUBMISSION_TOKEN="$(cat /proc/sys/kernel/random/uuid)"
 export ACTIVEMQ_HOST_PORT=0 ATTENDANCE_WEB_PORT=0 EMPLOYEE_ADMIN_PORT=0 BUILDING_ADMIN_PORT=0
+export ATTENDANCE_PROXY_PORT=0
 
 cleanup() {
     local status=$?
@@ -24,7 +25,7 @@ cleanup() {
 trap cleanup EXIT
 
 request() {
-    curl --silent --show-error --fail --max-time 6 --user "admin:$ATTENDANCE_ADMIN_WEB_PASSWORD" "$@"
+    curl --silent --show-error --fail --max-time 6 --noproxy '*' "${resolve[@]}" +        --user "admin:$ATTENDANCE_ADMIN_WEB_PASSWORD" "$@"
 }
 
 await_response() {
@@ -49,13 +50,32 @@ register() {
     await_response "$1/" "$4" >/dev/null
 }
 
+lookup() {
+    "${compose[@]}" exec -T nginx nslookup -type=A -port=8600 -retry=1 -timeout=2 "$1.service.consul" consul
+}
+
+app_address() {
+    docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$("${compose[@]}" ps -q "$1")"
+}
+
 "${compose[@]}" config --quiet
 "${compose[@]}" build employee-service
 "${compose[@]}" up -d --no-build --wait --wait-timeout 90
-web="http://$("${compose[@]}" port attendance-web 8087)"
-employees="http://$("${compose[@]}" port employee-admin 8082)"
-buildings="http://$("${compose[@]}" port building-admin 8084)"
+proxy=$("${compose[@]}" port nginx 80)
+proxy_port=${proxy##*:}
+resolve=(--resolve "attendance.localhost:$proxy_port:127.0.0.1"
+         --resolve "employees.localhost:$proxy_port:127.0.0.1"
+         --resolve "buildings.localhost:$proxy_port:127.0.0.1")
+web="http://attendance.localhost:$proxy_port"
+employees="http://employees.localhost:$proxy_port"
+buildings="http://buildings.localhost:$proxy_port"
+direct_web="http://$("${compose[@]}" port attendance-web 8087)"
+await_response "$direct_web/schedules" 'Weekly schedules' >/dev/null
 await_response "$web/schedules" 'Weekly schedules' >/dev/null
+await_response "$web/history" 'Attendance history' >/dev/null
+await_response "$web/clock" 'Clock In/Out' >/dev/null
+request "$web/styles.css" >/dev/null
+test "$(curl --silent --noproxy '*' "${resolve[@]}" --output /dev/null --write-out '%{http_code}' "$web/clock")" = 401
 register "$employees" employees employee-compose 'Compose Employee'
 register "$buildings" buildings hotel-001 'Compose Hotel'
 await_response "$web/api/employees" 'employee-compose' >/dev/null
@@ -69,5 +89,25 @@ await_response "$web/api/schedules" 'Compose schedule' >/dev/null
 catalog=$("${compose[@]}" exec -T consul consul catalog services)
 for service in attendance-web employee-admin building-admin; do
     grep -Fxq "$service" <<< "$catalog"
+    address=$(app_address "$service")
+    answer=$(lookup "$service")
+    grep -Fq "$address" <<< "$answer"
 done
-printf 'Compose started the applications and preserved directory records and schedules after recreation.\n'
+
+old_address=$(app_address attendance-web)
+"${compose[@]}" stop attendance-web
+for ((attempt = 0; attempt < 15; attempt++)); do
+    answer=$(lookup attendance-web 2>&1 || :)
+    if [[ "$answer" != *"$old_address"* ]]; then
+        break
+    fi
+    sleep 1
+done
+[[ "$answer" == *NXDOMAIN* || "$answer" == *'No answer'* ]]
+test "$(curl --silent --noproxy '*' "${resolve[@]}" --output /dev/null --max-time 6 --write-out '%{http_code}' "$web/schedules")" = 502
+"${compose[@]}" up -d --no-build --no-deps --force-recreate attendance-web
+await_response "$web/schedules" 'Weekly schedules' >/dev/null
+answer=$(lookup attendance-web)
+grep -Fq "$(app_address attendance-web)" <<< "$answer"
+await_response "$web/api/schedules" 'Compose schedule' >/dev/null
+printf 'Nginx routed the three web applications and recovered after attendance-web was recreated.\n'

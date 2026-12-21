@@ -891,7 +891,8 @@ will be loaded from external JSON/YAML configuration. Real credentials and runti
 datalake files must not be committed. ActiveMQ runs independently through Docker
 Compose. Tracking publishes validated punches to the queue and the storer
 archives them. The attendance service stores schedule versions and decisions
-and serves the history and presence queries. Nginx routing remains pending.
+and serves the history and presence queries. Nginx routes the local web
+hostnames through Consul when the discovery overlay is enabled.
 
 ## Run the application stack in Docker Compose
 
@@ -919,10 +920,19 @@ stack with `docker compose -f compose.yaml -f compose.apps.yaml down`.
 [Docker Compose startup and dependency conditions](https://docs.docker.com/compose/how-tos/startup-order)
 
 Include `-f compose.discovery.yaml` after the two Compose files to start the
-local Consul agent. It checks TCP reachability for the three web applications.
-The DNS catalog advertises passing services and resolves their Compose names
-through Docker DNS. Consul's API and DNS ports are available inside the
-Compose network. [Consul service discovery on Docker](https://developer.hashicorp.com/consul/docs/discover/docker)
+local Consul agent and Nginx. Use the same three files for `up` and `down`.
+Consul checks TCP reachability for the three web applications and advertises
+passing services inside the Compose network. [Consul service discovery on Docker](https://developer.hashicorp.com/consul/docs/discover/docker)
+
+```powershell
+docker compose -f compose.yaml -f compose.apps.yaml -f compose.discovery.yaml up -d --no-build
+```
+
+Open [attendance](http://attendance.localhost:8080/schedules),
+[employee administration](http://employees.localhost:8080/) or
+[building administration](http://buildings.localhost:8080/). Nginx resolves
+the upstream addresses through Consul DNS and refreshes the answers as
+the services change. [Nginx dynamic DNS resolution](https://nginx.org/en/docs/http/ngx_http_upstream_module.html)
 
 ## Remaining delivery requirements
 
