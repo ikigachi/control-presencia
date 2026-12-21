@@ -9,9 +9,11 @@ import org.junit.jupiter.api.io.TempDir;
 import software.ulpgc.attendance.application.domain.model.CapturedPunch;
 import software.ulpgc.attendance.application.domain.model.TrackingEvent;
 import software.ulpgc.attendance.application.domain.model.TrackingType;
+import software.ulpgc.attendance.application.ports.output.RegistrationLookup;
 import software.ulpgc.attendance.archive.application.domain.model.ArchivedPunch;
 import software.ulpgc.attendance.archive.application.domain.model.LocatedPunch;
 import software.ulpgc.attendance.decision.application.usecases.EvaluatePunch;
+import software.ulpgc.attendance.decision.application.usecases.ReadAttendanceStatus;
 import software.ulpgc.attendance.decision.application.usecases.SummarizeWorkday;
 import software.ulpgc.attendance.decision.infrastructure.adapters.input.AttendanceQueryApi;
 import software.ulpgc.attendance.schedule.application.domain.model.AssignmentPeriod;
@@ -22,6 +24,7 @@ import software.ulpgc.attendance.schedule.application.usecases.ScheduleCatalog;
 import software.ulpgc.attendance.schedule.infrastructure.adapters.input.ScheduleApi;
 import software.ulpgc.attendance.schedule.infrastructure.adapters.output.ScheduleDatabase;
 import software.ulpgc.attendance.schedule.infrastructure.adapters.output.SqliteAssignmentRepository;
+import software.ulpgc.attendance.schedule.infrastructure.adapters.output.SqliteAttendanceStatusReader;
 import software.ulpgc.attendance.schedule.infrastructure.adapters.output.SqlitePunchDecisions;
 import software.ulpgc.attendance.schedule.infrastructure.adapters.output.SqliteScheduleRepository;
 import software.ulpgc.attendance.schedule.infrastructure.adapters.output.SqliteWorkdayReader;
@@ -48,6 +51,7 @@ import static java.time.DayOfWeek.TUESDAY;
 import static org.junit.jupiter.api.Assertions.*;
 import static software.ulpgc.attendance.application.domain.model.TrackingType.ENTRY;
 import static software.ulpgc.attendance.application.domain.model.TrackingType.EXIT;
+import static software.ulpgc.attendance.schedule.application.domain.model.WorkPeriod.endingNextDay;
 import static software.ulpgc.attendance.schedule.application.domain.model.WorkPeriod.sameDay;
 
 class AttendanceQueryApiTest {
@@ -129,12 +133,85 @@ class AttendanceQueryApiTest {
         var failure = get(HISTORY, TOKEN);
         assertEquals(503, failure.statusCode());
         assertTrue(failure.body().contains("attendance_unavailable"));
+        assertEquals(503, get("/api/punches/" + UUID.randomUUID(), TOKEN).statusCode());
+        assertEquals(503, get("/api/presence/" + EMPLOYEE, TOKEN).statusCode());
         assertFalse(Files.exists(unavailable));
+    }
+
+    @Test
+    void reportsAcceptedAndRejectedPunchesAndLeavesUndecidedEventsPending() throws Exception {
+        assign(EMPLOYEE, DATE, sameDay(LocalTime.of(8, 0), LocalTime.of(16, 0)));
+        UUID entry = decide(EMPLOYEE, "2026-12-14T08:15:00Z", ENTRY);
+        UUID duplicate = decide(EMPLOYEE, "2026-12-14T09:00:00Z", ENTRY);
+        UUID exit = decide(EMPLOYEE, "2026-12-14T15:45:00Z", EXIT);
+        start(databasePath, CLOCK);
+
+        assertEquals(401, get("/api/punches/" + entry, null).statusCode());
+        var accepted = get("/api/punches/" + entry, TOKEN);
+        assertEquals(200, accepted.statusCode());
+        assertEquals("no-store", accepted.headers().firstValue("Cache-Control").orElseThrow());
+        var result = JsonParser.parseString(accepted.body()).getAsJsonObject();
+        assertEquals("accepted", result.get("status").getAsString());
+        assertEquals(CLOCK.instant().toString(), result.get("decidedAt").getAsString());
+        assertTrue(result.get("lateArrival").getAsBoolean());
+
+        var rejected = get("/api/punches/" + duplicate, TOKEN);
+        assertEquals(200, rejected.statusCode());
+        assertEquals("DUPLICATE_ENTRY", JsonParser.parseString(rejected.body()).getAsJsonObject().get("reason").getAsString());
+        var matched = JsonParser.parseString(get("/api/punches/" + exit, TOKEN).body()).getAsJsonObject();
+        assertEquals(entry.toString(), matched.get("entryId").getAsString());
+        assertTrue(matched.get("earlyDeparture").getAsBoolean());
+        assertEquals(400, get("/api/punches/1-2-3-4-5", TOKEN).statusCode());
+        assertEquals(404, get("/api/punches/" + UUID.randomUUID(), TOKEN).statusCode());
+    }
+
+    @Test
+    void reportsCurrentPresenceUsingAcceptedPunchesAndTheOvernightWorkDate() throws Exception {
+        var morning = sameDay(LocalTime.of(6, 0), LocalTime.of(10, 0));
+        assign(EMPLOYEE, DATE, endingNextDay(LocalTime.of(22, 0), LocalTime.of(6, 0)));
+        assign(OTHER, DATE.plusDays(1), morning);
+        assign("employee-003", DATE.plusDays(1), morning);
+        assign("employee-004", DATE.plusDays(1), morning);
+        decide(EMPLOYEE, "2026-12-14T22:00:00Z", ENTRY);
+        decide(EMPLOYEE, "2026-12-15T06:30:00.125Z", EXIT);
+        decide(OTHER, "2026-12-15T06:00:00Z", ENTRY);
+        decide(OTHER, "2026-12-15T06:15:00Z", ENTRY);
+        decide("employee-004", "2026-12-15T06:00:00Z", ENTRY);
+        decide("employee-004", "2026-12-15T06:20:00Z", EXIT);
+        var now = Clock.fixed(Instant.parse("2026-12-15T06:30:00Z"), ZoneOffset.UTC);
+        start(databasePath, now);
+        byte[] before = Files.readAllBytes(databasePath);
+
+        var pending = get("/api/presence/" + EMPLOYEE, TOKEN);
+        assertEquals(200, pending.statusCode());
+        var result = JsonParser.parseString(pending.body()).getAsJsonObject();
+        assertEquals("PENDING_EXIT", result.get("state").getAsString());
+        assertEquals("2026-12-14", result.get("workDate").getAsString());
+        assertEquals(now.instant().toString(), result.get("calculatedAt").getAsString());
+        assertPresence(OTHER, "PRESENT");
+        assertPresence("employee-003", "AWAITING_ENTRY");
+        assertPresence("employee-004", "OFF_DUTY");
+        assertPresence("employee-005", "OFF_DUTY");
+        assertEquals(404, get("/api/presence/employee-missing", TOKEN).statusCode());
+        assertEquals(503, get("/api/presence/employee-unreachable", TOKEN).statusCode());
+        assertEquals(401, get("/api/presence/" + EMPLOYEE, null).statusCode());
+        assertArrayEquals(before, Files.readAllBytes(databasePath));
+    }
+
+    private void assertPresence(String employee, String state) throws IOException, InterruptedException {
+        var response = get("/api/presence/" + employee, TOKEN);
+        assertEquals(200, response.statusCode());
+        assertEquals(state, JsonParser.parseString(response.body()).getAsJsonObject().get("state").getAsString());
     }
 
     private void start(Path source, Clock clock) {
         var summaries = new SummarizeWorkday(new SqliteWorkdayReader(source), clock);
-        var api = new AttendanceQueryApi(summaries);
+        var status = new ReadAttendanceStatus(new SqliteAttendanceStatusReader(source), employee -> switch (employee) {
+            case "employee-missing" -> RegistrationLookup.Status.NOT_FOUND;
+            case "employee-unreachable" -> throw new IOException("Directory unavailable");
+            default -> RegistrationLookup.Status.ACTIVE;
+        }, clock);
+        var api = new AttendanceQueryApi(summaries, status);
         server = new ScheduleApi(schedules, TOKEN).createServer(api::registerRoutes).start("127.0.0.1", 0);
     }
 

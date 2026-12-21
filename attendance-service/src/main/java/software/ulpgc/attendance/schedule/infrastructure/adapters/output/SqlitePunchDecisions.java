@@ -1,7 +1,6 @@
 package software.ulpgc.attendance.schedule.infrastructure.adapters.output;
 
 import software.ulpgc.attendance.archive.application.domain.model.LocatedPunch;
-import software.ulpgc.attendance.decision.application.domain.model.PunchDecision;
 import software.ulpgc.attendance.decision.application.ports.output.PunchDecisionRepository;
 
 import java.io.IOException;
@@ -9,6 +8,7 @@ import java.sql.Connection;
 import java.sql.SQLException;
 import java.time.Clock;
 import java.time.DateTimeException;
+import java.time.Instant;
 import java.util.Optional;
 
 public final class SqlitePunchDecisions implements PunchDecisionRepository {
@@ -43,7 +43,7 @@ public final class SqlitePunchDecisions implements PunchDecisionRepository {
                 throw new SQLException("A prior archived punch must be decided first");
             String employee = source.record().punch().event().employee();
             var decision = evaluation.decide(SqliteAssignmentRepository.calendars(connection, employee),
-                    lastAccepted(connection, employee));
+                    PunchDecisionRows.latestAccepted(connection, employee, Instant.MAX));
             if (!source.record().punch().equals(decision.punch()))
                 throw new IllegalArgumentException("The decision must refer to the captured punch");
             PunchDecisionRows.insert(connection, source, decision, clock.instant());
@@ -64,18 +64,6 @@ public final class SqlitePunchDecisions implements PunchDecisionRepository {
             try (var row = statement.executeQuery()) {
                 if (!row.next() || !source.equals(PunchDecisionRows.readSource(row)))
                     throw new SQLException("The archived punch differs from the saved decision");
-            }
-        }
-    }
-
-    private static Optional<PunchDecision.Accepted> lastAccepted(Connection connection, String employee) throws SQLException {
-        try (var statement = connection.prepareStatement("""
-                SELECT * FROM punch_decisions WHERE employee_id = ? AND outcome <> 'REJECTED'
-                ORDER BY stored_sequence DESC LIMIT 1
-                """)) {
-            statement.setString(1, employee);
-            try (var row = statement.executeQuery()) {
-                return row.next() ? Optional.of(PunchDecisionRows.readAccepted(row)) : Optional.empty();
             }
         }
     }

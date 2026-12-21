@@ -22,6 +22,28 @@ import java.util.Optional;
 import java.util.UUID;
 
 final class PunchDecisionRows {
+    static PunchDecision readDecision(ResultSet row) throws SQLException {
+        if ("REJECTED".equals(row.getString("outcome")))
+            return new Rejected(readSource(row).record().punch(), PunchDecision.Reason.valueOf(row.getString("reason")));
+        return readAccepted(row);
+    }
+
+    static Optional<Accepted> latestAccepted(Connection connection, String employee, Instant asOf) throws SQLException {
+        try (var statement = connection.prepareStatement("""
+                SELECT * FROM punch_decisions WHERE employee_id = ? AND outcome <> 'REJECTED'
+                ORDER BY stored_sequence DESC
+                """)) {
+            statement.setString(1, employee);
+            try (var rows = statement.executeQuery()) {
+                while (rows.next()) {
+                    if (!Instant.parse(rows.getString("occurred_at")).isAfter(asOf))
+                        return Optional.of(readAccepted(rows));
+                }
+                return Optional.empty();
+            }
+        }
+    }
+
     static LocatedPunch readSource(ResultSet row) throws SQLException {
         var event = new TrackingEvent(Instant.parse(row.getString("occurred_at")), row.getString("employee_id"),
                 row.getString("building_id"), TrackingType.valueOf(row.getString("event_type")));

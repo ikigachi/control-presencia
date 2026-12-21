@@ -4,6 +4,7 @@ import software.ulpgc.attendance.application.ports.output.RegistrationLookup;
 import software.ulpgc.attendance.archive.infrastructure.adapters.output.JsonlPunchReader;
 import software.ulpgc.attendance.decision.application.usecases.EvaluatePunch;
 import software.ulpgc.attendance.decision.application.usecases.ImportArchivedPunches;
+import software.ulpgc.attendance.decision.application.usecases.ReadAttendanceStatus;
 import software.ulpgc.attendance.decision.application.usecases.SummarizeWorkday;
 import software.ulpgc.attendance.decision.infrastructure.adapters.input.AttendanceQueryApi;
 import software.ulpgc.attendance.directory.infrastructure.HttpRegistrationLookup;
@@ -16,6 +17,7 @@ import software.ulpgc.attendance.schedule.infrastructure.adapters.input.Schedule
 import software.ulpgc.attendance.schedule.infrastructure.adapters.input.ScheduleExceptionApi;
 import software.ulpgc.attendance.schedule.infrastructure.adapters.output.ScheduleDatabase;
 import software.ulpgc.attendance.schedule.infrastructure.adapters.output.SqliteAssignmentRepository;
+import software.ulpgc.attendance.schedule.infrastructure.adapters.output.SqliteAttendanceStatusReader;
 import software.ulpgc.attendance.schedule.infrastructure.adapters.output.SqlitePunchDecisions;
 import software.ulpgc.attendance.schedule.infrastructure.adapters.output.SqliteScheduleRepository;
 import software.ulpgc.attendance.schedule.infrastructure.adapters.output.SqliteWorkdayReader;
@@ -85,7 +87,8 @@ public final class Main {
             if (port < 1 || port > 65535)
                 throw new IllegalArgumentException("Port must be between 1 and 65535");
             String token = System.getenv("ATTENDANCE_ADMIN_TOKEN");
-            var storage = ScheduleDatabase.open(Path.of(database));
+            Path databasePath = Path.of(database);
+            var storage = ScheduleDatabase.open(databasePath);
             Clock clock = Clock.systemUTC();
             var schedules = new ScheduleCatalog(new SqliteScheduleRepository(storage), clock);
             var api = new ScheduleApi(schedules, token);
@@ -101,8 +104,9 @@ public final class Main {
                 api.createServer(config -> {
                     new AssignmentApi(assignments).registerRoutes(config);
                     new ScheduleExceptionApi(assignments).registerRoutes(config);
-                    var summaries = new SummarizeWorkday(new SqliteWorkdayReader(Path.of(database)), clock);
-                    new AttendanceQueryApi(summaries).registerRoutes(config);
+                    var summaries = new SummarizeWorkday(new SqliteWorkdayReader(databasePath), clock);
+                    var status = new ReadAttendanceStatus(new SqliteAttendanceStatusReader(databasePath), employees, clock);
+                    new AttendanceQueryApi(summaries, status).registerRoutes(config);
                     if (worker != null) {
                         config.events.serverStarted(worker::start);
                         config.events.serverStopping(worker::close);

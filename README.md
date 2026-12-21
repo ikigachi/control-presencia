@@ -25,7 +25,7 @@ calculates daily attendance summaries from those records.
 | `admin-web` | Shared HTTP server, API client and web resources for the two administration apps. | Library used by both apps. |
 | `storer` | ActiveMQ consumer, daily JSONL punch storage and the legacy text-log adapter. | Consume tracking messages and persist events. |
 | `punch-archive` | Shared JSONL reader and writer for daily punch files. | Preserve captured punches and their order. |
-| `attendance-service` | Protected schedule API, SQLite calendars and punch decisions, and a daily summary command. | Manage schedules and calculate attendance. |
+| `attendance-service` | Protected schedule and attendance APIs, SQLite calendars and punch decisions, and a daily summary command. | Manage schedules and calculate attendance. |
 | `directory-client` | Shared HTTP adapter for employee and building lookups. | Validate registration status from tracking and attendance. |
 
 `tracking-service` and `storer` both depend on `attendance-core`; neither depends
@@ -724,6 +724,27 @@ incidences. A successful search with no matching workdays returns `[]`.
 Invalid query parameters return `400`. Unavailable attendance data returns
 `503 attendance_unavailable`.
 
+### Read a punch result and current presence
+
+These endpoints also use the attendance administrator bearer token.
+
+| Route | Successful response |
+| --- | --- |
+| `GET /api/punches/{eventId}` | `200` with `accepted` or `rejected`, the decision time and any rejection reason. An accepted exit includes the matching entry ID. |
+| `GET /api/presence/{employee}` | `200` with a state, calculation time, and the work date and building when an assignment or shift applies. |
+
+A valid event ID returns `404 punch_not_found` until a decision is stored.
+Presence considers accepted punches through the calculation time. Its states
+are `AWAITING_ENTRY` during a scheduled period before entry, `PRESENT` during
+an open shift, `PENDING_EXIT` through the permitted exit window, and
+`OFF_DUTY` after a shift ends or when no period applies. A pending overnight
+exit retains the shift's starting work date. Completed periods and expired
+exit windows remain visible in history.
+
+For employees with no local assignments, presence uses the employee directory
+configuration to distinguish `OFF_DUTY` from `404 employee_not_found`.
+Unavailable SQLite or employee directory reads return `503 attendance_unavailable`.
+
 ## Planned system architecture
 
 ```text
@@ -737,15 +758,15 @@ Service URLs, broker credentials, building identity and runtime storage settings
 will be loaded from external JSON/YAML configuration. Real credentials and runtime
 datalake files must not be committed. ActiveMQ runs independently through Docker
 Compose. Tracking publishes validated punches to the queue and the storer
-archives them. The schedule API stores schedule versions. The attendance
-history API and Nginx routing remain pending.
+archives them. The attendance service stores schedule versions and decisions
+and serves the history and presence queries. Nginx routing remains pending.
 
 ## Remaining delivery requirements
 
 The final application must include three differentiated UI modules for attendance,
 history/incidence queries and schedule definition, in addition to employee/building
-administration. Domain work still includes current presence and filtering
-attendance history by date, employee and incidence.
+administration. The attendance web pages need to connect to the capture and
+query APIs.
 
 The final README will add actual startup commands/configuration, HTTP and message
 contracts, implemented architecture, fictional seed data, all three required
