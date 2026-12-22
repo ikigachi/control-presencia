@@ -934,6 +934,70 @@ Open [attendance](http://attendance.localhost:8080/schedules),
 the upstream addresses through Consul DNS and refreshes the answers as
 the services change. [Nginx dynamic DNS resolution](https://nginx.org/en/docs/http/ngx_http_upstream_module.html)
 
+## Create fictional hotel data
+
+From the repository root, package the modules and run the fixture generator
+with JDK 27. The commands below use the Windows classpath separator. Use
+`:` in place of `;` on Linux or macOS.
+
+```powershell
+mvn -B package
+$demoClasspath = 'attendance-service/target/attendance-service-1.0-SNAPSHOT.jar;employee-service/target/employee-service-1.0-SNAPSHOT-app.jar;building-service/target/building-service-1.0-SNAPSHOT-app.jar'
+java --enable-native-access=ALL-UNNAMED -cp $demoClasspath scripts/AttendanceDemo.java historical target/demo-history
+java --enable-native-access=ALL-UNNAMED -cp $demoClasspath scripts/AttendanceDemo.java live target/demo-live
+```
+
+Each run requires a new output directory. Both modes create three fictional
+employees, Hotel Mar del Sol (`hotel-001`), and the corresponding schedule
+versions and assignments. Files created under `target/` are ignored by Git
+and removed by `mvn clean`.
+
+### Replay 14 December 2026
+
+Import the eight archived punches and print the workday summary.
+
+```powershell
+java --enable-native-access=ALL-UNNAMED -jar attendance-service/target/attendance-service-1.0-SNAPSHOT.jar import target/demo-history/schedules.sqlite target/demo-history/datalake
+java --enable-native-access=ALL-UNNAMED -jar attendance-service/target/attendance-service-1.0-SNAPSHOT.jar summary target/demo-history/schedules.sqlite 2026-12-14
+```
+
+| Employee | Schedule | Expected | Worked | Deviation |
+| --- | --- | ---: | ---: | ---: |
+| `employee-001` | Administration, 08:00–16:00 | 480 min | 465 min | −15 min |
+| `employee-002` | Restaurant, 10:00–14:00 and 18:00–22:00 | 480 min | 465 min | −15 min |
+| `employee-003` | Reception, 22:00–06:00 next day | 480 min | 480 min | 0 min |
+
+Administration shows a late arrival. Restaurant shows an early departure.
+Reception's exit on 15 December counts toward the shift on 14 December.
+To view the same results in the browser, start `attendance-service` with
+`serve 8086 target/demo-history/schedules.sqlite target/demo-history/datalake`.
+Start [attendance-web](#schedule-definition-page) and filter
+[History](http://127.0.0.1:8087/history) to 14 December 2026.
+
+### Clock in and out today
+
+The live dataset covers yesterday through seven days from today in
+`Atlantic/Canary`. It starts with an empty archive and uses a dedicated
+ActiveMQ queue. Start the broker with `docker compose up -d --wait broker`.
+Use the [local service credentials](#send-a-punch-to-activemq) and the
+[web credentials](#clock-in-and-out-from-the-browser). In separate terminals
+or IntelliJ run configurations, start the services on the default ports with
+these arguments and the repository root as the working directory.
+
+| Module | Program arguments |
+| --- | --- |
+| `employee-service` | `8081 target/demo-live/employees.json` |
+| `building-service` | `8083 target/demo-live/buildings.json` |
+| `storer` | `target/demo-live/storer.json` |
+| `tracking-service` | `serve 8085 target/demo-live/tracking.json target/demo-live/submissions.sqlite` |
+| `attendance-service` | `serve 8086 target/demo-live/schedules.sqlite target/demo-live/datalake` |
+| `attendance-web` | `http://127.0.0.1:8086 8087` |
+
+Open [Clock In/Out](http://127.0.0.1:8087/clock) and use the employee whose
+shift is active. Administration works weekdays. Restaurant and Reception
+work daily. The normal attendance rules and capture times apply to these
+punches.
+
 ## Remaining delivery requirements
 
 The final application must include web pages for attendance, history and
@@ -942,5 +1006,5 @@ administration. The schedule, assignment, exception, clock-in and history
 workflows are available.
 
 The final README will add actual startup commands/configuration, HTTP and message
-contracts, implemented architecture, fictional seed data, all three required
+contracts, implemented architecture, all three required
 screenshots, the chosen personal contribution and verified limitations.

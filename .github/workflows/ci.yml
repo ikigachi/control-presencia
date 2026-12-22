@@ -40,5 +40,11 @@ jobs:
       - name: Verify the attendance pipeline
         run: java -cp storer/target/storer-1.0-SNAPSHOT-app.jar scripts/AttendancePipelineSmoke.java
 
+      - name: Verify the hotel demo fixtures
+        run: >-
+          java --enable-native-access=ALL-UNNAMED -cp
+          attendance-service/target/attendance-service-1.0-SNAPSHOT.jar:employee-service/target/employee-service-1.0-SNAPSHOT-app.jar:building-service/target/building-service-1.0-SNAPSHOT-app.jar
+          scripts/AttendanceDemoSmoke.java
+
       - name: Verify the Compose applications
         run: bash scripts/ComposeSmoke.sh

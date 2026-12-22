@@ -11,7 +11,6 @@ import software.ulpgc.attendance.decision.infrastructure.adapters.input.Attendan
 import software.ulpgc.attendance.decision.infrastructure.adapters.input.IncidenceJustificationApi;
 import software.ulpgc.attendance.directory.infrastructure.HttpRegistrationLookup;
 import software.ulpgc.attendance.directory.infrastructure.HttpRegistrationLookup.Directory;
-import software.ulpgc.attendance.schedule.application.domain.model.WorkSchedule;
 import software.ulpgc.attendance.schedule.application.usecases.AssignmentCatalog;
 import software.ulpgc.attendance.schedule.application.usecases.ScheduleCatalog;
 import software.ulpgc.attendance.schedule.infrastructure.adapters.input.AssignmentApi;
@@ -30,18 +29,9 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.nio.file.Path;
 import java.time.Clock;
-import java.time.DayOfWeek;
 import java.time.DateTimeException;
 import java.time.Duration;
 import java.time.LocalDate;
-import java.time.LocalTime;
-import java.time.ZoneId;
-import java.util.List;
-import java.util.Set;
-
-import static java.time.DayOfWeek.*;
-import static software.ulpgc.attendance.schedule.application.domain.model.WorkPeriod.endingNextDay;
-import static software.ulpgc.attendance.schedule.application.domain.model.WorkPeriod.sameDay;
 
 public final class Main {
     public static void main(String[] args) {
@@ -68,9 +58,8 @@ public final class Main {
         }
         try {
             LocalDate workDate = LocalDate.parse(args[0]);
-            ZoneId zone = ZoneId.of("Atlantic/Canary");
-            System.out.printf("Hotel schedules for %s (%s)%n", workDate, zone);
-            for (WorkSchedule schedule : hotelSchedules(zone)) {
+            System.out.printf("Hotel schedules for %s (%s)%n", workDate, HotelSchedules.ZONE);
+            for (var schedule : HotelSchedules.definitions()) {
                 System.out.printf("%s (%s)%n", schedule.name(), schedule.kind());
                 var periods = schedule.periodsOn(workDate);
                 if (periods.isEmpty())
@@ -171,15 +160,4 @@ public final class Main {
         return new HttpRegistrationLookup(http, kind, url, token, tokenVariable);
     }
 
-    private static List<WorkSchedule> hotelSchedules(ZoneId zone) {
-        Set<DayOfWeek> everyDay = Set.of(DayOfWeek.values());
-        return List.of(
-                new WorkSchedule("Hotel administration", zone, Set.of(MONDAY, TUESDAY, WEDNESDAY, THURSDAY, FRIDAY),
-                        List.of(sameDay(LocalTime.of(8, 0), LocalTime.of(16, 0)))),
-                new WorkSchedule("Restaurant", zone, everyDay,
-                        List.of(sameDay(LocalTime.of(10, 0), LocalTime.of(14, 0)),
-                                sameDay(LocalTime.of(18, 0), LocalTime.of(22, 0)))),
-                new WorkSchedule("Reception", zone, everyDay,
-                        List.of(endingNextDay(LocalTime.of(22, 0), LocalTime.of(6, 0)))));
-    }
 }
