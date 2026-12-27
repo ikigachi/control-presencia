@@ -6,16 +6,16 @@
 </p>
 
 <p align="center">
-  <img alt="Java 27" src="https://img.shields.io/badge/Java-27-E76F00?style=flat-square">
-  <img alt="Maven 3.9.16" src="https://img.shields.io/badge/Maven-3.9.16-C71A36?style=flat-square">
-  <img alt="Javalin 7.2.4" src="https://img.shields.io/badge/Javalin-7.2.4-1769AA?style=flat-square">
-  <img alt="Gson 2.15.0" src="https://img.shields.io/badge/Gson-2.15.0-6A49B9?style=flat-square">
-  <img alt="SQLite JDBC 3.54.1.0" src="https://img.shields.io/badge/SQLite_JDBC-3.54.1.0-23658A?style=flat-square">
+  <img alt="Java 27" src="https://img.shields.io/badge/Java-27-F89820.svg?style=flat-square">
+  <img alt="Maven 3.9.16" src="https://img.shields.io/badge/Maven-3.9.16-C71A36.svg?style=flat-square">
+  <img alt="Javalin 7.2.4" src="https://img.shields.io/badge/Javalin-7.2.4-1769AA.svg?style=flat-square">
+  <img alt="Gson 2.15.0" src="https://img.shields.io/badge/Gson-2.15.0-6A49B9.svg?style=flat-square">
+  <img alt="SQLite JDBC 3.54.1.0" src="https://img.shields.io/badge/SQLite_JDBC-3.54.1.0-1769AA.svg?style=flat-square">
   <br>
-  <img alt="ActiveMQ Classic 6.4.0" src="https://img.shields.io/badge/ActiveMQ_Classic-6.4.0-BA2234?style=flat-square">
-  <img alt="Consul 1.22.7" src="https://img.shields.io/badge/Consul-1.22.7-6942A8?style=flat-square">
-  <img alt="NGINX 1.28-alpine" src="https://img.shields.io/badge/NGINX-1.28--alpine-167D46?style=flat-square">
-  <img alt="Docker Compose 5.6.0" src="https://img.shields.io/badge/Docker_Compose-5.6.0-176CB3?style=flat-square">
+  <img alt="ActiveMQ Classic 6.4.0" src="https://img.shields.io/badge/ActiveMQ_Classic-6.4.0-BA2234.svg?style=flat-square">
+  <img alt="Consul 1.22.7" src="https://img.shields.io/badge/Consul-1.22.7-6942A8.svg?style=flat-square">
+  <img alt="NGINX 1.28-alpine" src="https://img.shields.io/badge/NGINX-1.28--alpine-167D46.svg?style=flat-square">
+  <img alt="Docker Compose 5.6.0" src="https://img.shields.io/badge/Docker_Compose-5.6.0-176CB3.svg?style=flat-square">
 </p>
 
 <p align="center">
