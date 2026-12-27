@@ -192,7 +192,7 @@ class AttendancePipelineSmoke implements AutoCloseable {
     private URI startAttendance(HttpClient http, URI employee, URI building) throws Exception {
         URI base = localAddress();
         URI schedules = base.resolve("/api/schedules");
-        var service = start(javaJar("attendance-service/target/attendance-service-1.0-SNAPSHOT.jar", "serve",
+        var service = start(javaJar("services/attendance-service/target/attendance-service-1.0-SNAPSHOT.jar", "serve",
                 Integer.toString(base.getPort()), work.resolve("schedules.sqlite").toString(), lake.toString()),
                 work.resolve("attendance.log"), Map.of("ATTENDANCE_EMPLOYEE_SERVICE_URL", employee.toString(),
                         "ATTENDANCE_BUILDING_SERVICE_URL", building.toString(), "ATTENDANCE_EMPLOYEE_API_TOKEN", apiToken,
@@ -213,7 +213,7 @@ class AttendancePipelineSmoke implements AutoCloseable {
 
     private URI startWeb(HttpClient http, URI attendance, URI tracking) throws Exception {
         URI base = localAddress();
-        var service = start(javaJar("attendance-web/target/attendance-web-1.0-SNAPSHOT.jar", attendance.toString(),
+        var service = start(javaJar("apps/attendance-web/target/attendance-web-1.0-SNAPSHOT.jar", attendance.toString(),
                 Integer.toString(base.getPort())), work.resolve("attendance-web.log"),
                 Map.of("ATTENDANCE_TRACKING_SERVICE_URL", tracking.resolve("/").toString(),
                         "ATTENDANCE_ADMIN_WEB_PASSWORD", webPassword));
@@ -291,7 +291,7 @@ class AttendancePipelineSmoke implements AutoCloseable {
     }
 
     private static List<String> javaCommand(String module, String... args) {
-        return javaJar(module + "/target/" + module + "-1.0-SNAPSHOT-app.jar", args);
+        return javaJar("services/" + module + "/target/" + module + "-1.0-SNAPSHOT-app.jar", args);
     }
 
     private static List<String> javaJar(String jar, String... args) {

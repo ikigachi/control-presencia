@@ -10,18 +10,18 @@
     <packaging>pom</packaging>
 
     <modules>
-        <module>attendance-core</module>
-        <module>directory-client</module>
-        <module>punch-archive</module>
-        <module>tracking-service</module>
-        <module>employee-service</module>
-        <module>building-service</module>
-        <module>admin-web</module>
-        <module>employee-admin</module>
-        <module>building-admin</module>
-        <module>storer</module>
-        <module>attendance-service</module>
-        <module>attendance-web</module>
+        <module>libraries/attendance-core</module>
+        <module>libraries/directory-client</module>
+        <module>libraries/punch-archive</module>
+        <module>services/tracking-service</module>
+        <module>services/employee-service</module>
+        <module>services/building-service</module>
+        <module>libraries/admin-web</module>
+        <module>apps/employee-admin</module>
+        <module>apps/building-admin</module>
+        <module>services/storer</module>
+        <module>services/attendance-service</module>
+        <module>apps/attendance-web</module>
     </modules>
 
     <properties>

@@ -188,6 +188,18 @@ The form preserves the entered values so they can be corrected.
 
 ## Build and configuration
 
+The [root Maven project](pom.xml) builds all twelve modules together. Run
+commands from the repository root. Module paths include the group directory,
+while Java package names and Maven artifact IDs stay the same.
+
+| Directory | Contents |
+| --- | --- |
+| [apps](apps/) | Three browser applications for employees, buildings and attendance |
+| [services](services/) | Four HTTP services and the ActiveMQ consumer `storer` |
+| [libraries](libraries/) | Shared domain types, directory client, punch archive and administration UI |
+| [ops/compose](ops/compose/) | Docker image, tracking and storage settings, Consul and Nginx |
+| [scripts](scripts/) | Demo data and end-to-end checks |
+
 All twelve modules inherit Java 27 and project version `1.0-SNAPSHOT` from the
 [root POM](pom.xml). Set `JAVA_HOME` to JDK 27 and put Maven on `PATH`.
 In IntelliJ IDEA, select the same JDK for the Maven runner.
@@ -214,7 +226,7 @@ the patch version in a running stack.
 | --- | --- |
 | Build all modules and run the tests | `mvn clean verify` |
 | Package executable JARs | `mvn package` |
-| Test tracking with its dependencies | `mvn -pl tracking-service -am test` |
+| Test tracking with its dependencies | `mvn -pl services/tracking-service -am test` |
 
 ### Ports and credentials
 
@@ -259,9 +271,9 @@ Build from the repository root. In PowerShell, set a local development token and
 start the executable JAR:
 
 ```powershell
-mvn -pl employee-service -am package
+mvn -pl services/employee-service -am package
 $env:ATTENDANCE_ADMIN_TOKEN = Read-Host -MaskInput 'Local employee API token'
-java -jar employee-service/target/employee-service-1.0-SNAPSHOT-app.jar 8081 employee-service/data/employees.json
+java -jar services/employee-service/target/employee-service-1.0-SNAPSHOT-app.jar 8081 services/employee-service/data/employees.json
 ```
 
 The arguments select the port and data file. The service binds to
@@ -276,10 +288,10 @@ Start the employee service first. Then open a second PowerShell window in the
 repository root and run:
 
 ```powershell
-mvn -pl employee-admin -am package
+mvn -pl apps/employee-admin -am package
 $env:ATTENDANCE_ADMIN_TOKEN = Read-Host -MaskInput 'Same token used by employee-service'
 $env:ATTENDANCE_ADMIN_WEB_PASSWORD = Read-Host -MaskInput 'Password for the web user admin'
-java -jar employee-admin/target/employee-admin-1.0-SNAPSHOT-app.jar http://127.0.0.1:8081 8082
+java -jar apps/employee-admin/target/employee-admin-1.0-SNAPSHOT-app.jar http://127.0.0.1:8081 8082
 ```
 
 The arguments are the employee service base URL and the web server port. Open
@@ -298,17 +310,17 @@ its record. The search field filters the rows currently displayed.
 
 #### Run the building service
 
-Build from the repository root with `mvn -pl building-service -am package`.
+Build from the repository root with `mvn -pl services/building-service -am package`.
 In PowerShell, set the local administration token and start the executable JAR:
 
 ```powershell
 $env:ATTENDANCE_ADMIN_TOKEN = Read-Host -MaskInput 'Local building API token'
-java -jar building-service/target/building-service-1.0-SNAPSHOT-app.jar 8083 building-service/data/buildings.json
+java -jar services/building-service/target/building-service-1.0-SNAPSHOT-app.jar 8083 services/building-service/data/buildings.json
 ```
 
 In IntelliJ IDEA, run `software.ulpgc.attendance.building.infrastructure.Main`
 in `building-service`. Set the working directory to the repository root, pass
-`8083 building-service/data/buildings.json` as the program arguments and set
+`8083 services/building-service/data/buildings.json` as the program arguments and set
 `ATTENDANCE_ADMIN_TOKEN` in the environment variables.
 
 The service listens on `127.0.0.1` and requires
@@ -320,10 +332,10 @@ Start `building-service` first. Then open a second PowerShell window in
 the repository root:
 
 ```powershell
-mvn -pl building-admin -am package
+mvn -pl apps/building-admin -am package
 $env:ATTENDANCE_ADMIN_TOKEN = Read-Host -MaskInput 'Same token used by building-service'
 $env:ATTENDANCE_ADMIN_WEB_PASSWORD = Read-Host -MaskInput 'Password for the web user admin'
-java -jar building-admin/target/building-admin-1.0-SNAPSHOT-app.jar http://127.0.0.1:8083 8084
+java -jar apps/building-admin/target/building-admin-1.0-SNAPSHOT-app.jar http://127.0.0.1:8083 8084
 ```
 
 In IntelliJ IDEA, run
@@ -376,21 +388,21 @@ to the value of `ATTENDANCE_ADMIN_TOKEN` in the employee service and
 building service. Set the program arguments to:
 
 ```text
-tracking-service/configuration.example.json employee-001;in
+services/tracking-service/configuration.example.json employee-001;in
 ```
 
 Use `employee-001;out` to simulate a departure. To run from PowerShell, build
 from the repository root and use the executable JAR.
 
 ```powershell
-mvn -pl tracking-service -am package
+mvn -pl services/tracking-service -am package
 $env:TRACKING_EMPLOYEE_API_TOKEN = Read-Host -MaskInput 'Token configured in employee-service'
 $env:TRACKING_BUILDING_API_TOKEN = Read-Host -MaskInput 'Token configured in building-service'
-java -jar tracking-service/target/tracking-service-1.0-SNAPSHOT-app.jar tracking-service/configuration.example.json 'employee-001;in'
+java -jar services/tracking-service/target/tracking-service-1.0-SNAPSHOT-app.jar services/tracking-service/configuration.example.json 'employee-001;in'
 ```
 
 The example JSON defines `building`, `source`, `employeeServiceUrl` and
-`buildingServiceUrl`. Copy it to `tracking-service/configuration.local.json`
+`buildingServiceUrl`. Copy it to `services/tracking-service/configuration.local.json`
 to use a different building, device or service address, then pass the new path.
 Use the building and employee IDs shown in the administration panels. For an
 existing configuration, add a nonblank `source` such as `lobby-01`.
@@ -401,8 +413,8 @@ on standard error and exit with status 1 without emitting a punch.
 
 #### Send a punch to ActiveMQ
 
-Copy `tracking-service/configuration.example.json` to
-`tracking-service/configuration.local.json` and add a `broker` object.
+Copy `services/tracking-service/configuration.example.json` to
+`services/tracking-service/configuration.local.json` and add a `broker` object.
 
 ```json
 {
@@ -424,7 +436,7 @@ Docker Compose reads that file for the broker. IntelliJ and a Java process
 started from PowerShell need their own environment variables.
 
 ```powershell
-java -jar tracking-service/target/tracking-service-1.0-SNAPSHOT-app.jar tracking-service/configuration.local.json 'employee-001;in'
+java -jar services/tracking-service/target/tracking-service-1.0-SNAPSHOT-app.jar services/tracking-service/configuration.local.json 'employee-001;in'
 ```
 
 Tracking prints `Queued punch <eventId>` after ActiveMQ confirms the persistent
@@ -441,14 +453,14 @@ for the caller of this endpoint.
 
 ```powershell
 $env:TRACKING_SUBMISSION_TOKEN = Read-Host -MaskInput 'Tracking submission token'
-java -jar tracking-service/target/tracking-service-1.0-SNAPSHOT-app.jar serve 8085 tracking-service/configuration.local.json
+java -jar services/tracking-service/target/tracking-service-1.0-SNAPSHOT-app.jar serve 8085 services/tracking-service/configuration.local.json
 ```
 
 In IntelliJ, use `software.ulpgc.attendance.tracking.infrastructure.Main` with
 the `tracking-service` module, repository root as the working directory and
-`serve 8085 tracking-service/configuration.local.json` as program arguments.
+`serve 8085 services/tracking-service/configuration.local.json` as program arguments.
 The service listens on loopback. The optional fourth argument changes the
-local database from `tracking-service/data/submissions.sqlite`. Keep that
+local database from `services/tracking-service/data/submissions.sqlite`. Keep that
 database across restarts so the service can recognize retried events.
 
 </details>
@@ -463,15 +475,15 @@ Start the local broker and set `ACTIVEMQ_CONNECTION_USER` and
 values from `.env`. From the repository root, build and start the consumer.
 
 ```powershell
-mvn -pl storer -am package
-java -jar storer/target/storer-1.0-SNAPSHOT-app.jar storer/configuration.example.json
+mvn -pl services/storer -am package
+java -jar services/storer/target/storer-1.0-SNAPSHOT-app.jar services/storer/configuration.example.json
 ```
 
 In IntelliJ, run `software.ulpgc.attendance.storer.infrastructure.Main` with
 the `storer` module, the repository root as the working directory and
-`storer/configuration.example.json` as the program argument. Use Ctrl+C to stop.
+`services/storer/configuration.example.json` as the program argument. Use Ctrl+C to stop.
 
-Copy the example to `storer/configuration.local.json` to change `brokerUrl`,
+Copy the example to `services/storer/configuration.local.json` to change `brokerUrl`,
 `queue` or `dataLakeRoot`. Set the same queue in tracking and storer. The
 data lake root is relative to the working directory unless an absolute path
 is supplied. Start a single storer for that directory.
@@ -494,14 +506,14 @@ Build the attendance service, set `ATTENDANCE_ADMIN_TOKEN` to a local
 development token and start the service from the repository root.
 
 ```powershell
-mvn -pl attendance-service -am package
+mvn -pl services/attendance-service -am package
 $env:ATTENDANCE_ADMIN_TOKEN = Read-Host -MaskInput 'Local attendance API token'
-java -jar attendance-service/target/attendance-service-1.0-SNAPSHOT.jar serve 8086 attendance-service/data/schedules.sqlite
+java -jar services/attendance-service/target/attendance-service-1.0-SNAPSHOT.jar serve 8086 services/attendance-service/data/schedules.sqlite
 ```
 
 In IntelliJ, run `software.ulpgc.attendance.schedule.infrastructure.Main` with
 the `attendance-service` module, the repository root as the working directory
-and `serve 8086 attendance-service/data/schedules.sqlite` as the program arguments.
+and `serve 8086 services/attendance-service/data/schedules.sqlite` as the program arguments.
 The API binds to `127.0.0.1` and accepts the token in
 `Authorization: Bearer <token>`. The service initializes its schema on first
 startup and reloads the same database after a restart. The default data
@@ -514,10 +526,10 @@ repository root. Give the web process the same `ATTENDANCE_ADMIN_TOKEN` as
 the API and set `ATTENDANCE_ADMIN_WEB_PASSWORD` for the browser sign-in.
 
 ```powershell
-mvn -pl attendance-web package
+mvn -pl apps/attendance-web package
 $env:ATTENDANCE_ADMIN_TOKEN = Read-Host -MaskInput 'Same attendance API token'
 $env:ATTENDANCE_ADMIN_WEB_PASSWORD = Read-Host -MaskInput 'Web password for admin'
-java -jar attendance-web/target/attendance-web-1.0-SNAPSHOT.jar http://127.0.0.1:8086 8087
+java -jar apps/attendance-web/target/attendance-web-1.0-SNAPSHOT.jar http://127.0.0.1:8086 8087
 ```
 
 In IntelliJ, use `software.ulpgc.attendance.web.infrastructure.Main` with
@@ -600,7 +612,7 @@ flowchart TD
 2. **Archive.** The storer appends the event to `in/YYYYMM/DD.jsonl` or
    `out/YYYYMM/DD.jsonl` before committing its broker session. The queue holds
    messages while the storer is offline.
-3. **Decide.** The [import worker](attendance-service/src/main/java/software/ulpgc/attendance/schedule/infrastructure/PunchImportWorker.java)
+3. **Decide.** The [import worker](services/attendance-service/src/main/java/software/ulpgc/attendance/schedule/infrastructure/PunchImportWorker.java)
    waits two seconds between scans. Attendance checks the effective shift and
    commits the decision and import checkpoint together in SQLite.
 4. **Confirm.** The browser polls [the punch result](#read-a-punch-result-and-current-presence).
@@ -633,17 +645,17 @@ the adapters.
 
 | Module | Responsibility | Main classes |
 | --- | --- | --- |
-| [attendance-core](attendance-core) | Event identity, employee and building values, tracking types | `Employee`, `Building`, `TrackingEvent`, `CapturedPunch` |
-| [directory-client](directory-client) | Look up registration status over HTTP | `HttpRegistrationLookup` |
-| [employee-service](employee-service) | Register, list and deactivate employees | `EmployeeApi`, `EmployeeDirectory`, `JsonEmployeeRepository` |
-| [building-service](building-service) | Maintain the hotel directory | `BuildingApi`, `BuildingDirectory`, `JsonBuildingRepository` |
-| [employee-admin](employee-admin) and [building-admin](building-admin) | Launch the two directory pages | Each `Main` configures its own directory |
-| [admin-web](admin-web) | Authenticate users, handle forms and call a directory | `AdminController`, `DirectoryClient`, `HttpDirectoryClient`, `AdminPage` |
-| [tracking-service](tracking-service) | Validate registrations, handle retries and publish punches | `RegisterPresenceUseCase`, `SubmitWebPunch`, `ActiveMqEventPublisher` |
-| [storer](storer) | Consume queued records and recover after storage failures | `RecoveringPunchStore`, `StorerConfiguration` |
-| [punch-archive](punch-archive) | Read and append ordered daily files | `JsonlPunchStore`, `JsonlPunchReader` |
-| [attendance-service](attendance-service) | Version schedules, evaluate punches and calculate totals | `ScheduleCatalog`, `AssignmentCatalog`, `EvaluatePunch`, `SummarizeWorkday` |
-| [attendance-web](attendance-web) | Serve HTML, CSS and JavaScript and forward protected requests | `AttendanceWebServer`, `HttpJsonClient`, `PunchSubmission` |
+| [attendance-core](libraries/attendance-core) | Event identity, employee and building values, tracking types | `Employee`, `Building`, `TrackingEvent`, `CapturedPunch` |
+| [directory-client](libraries/directory-client) | Look up registration status over HTTP | `HttpRegistrationLookup` |
+| [employee-service](services/employee-service) | Register, list and deactivate employees | `EmployeeApi`, `EmployeeDirectory`, `JsonEmployeeRepository` |
+| [building-service](services/building-service) | Maintain the hotel directory | `BuildingApi`, `BuildingDirectory`, `JsonBuildingRepository` |
+| [employee-admin](apps/employee-admin) and [building-admin](apps/building-admin) | Launch the two directory pages | Each `Main` configures its own directory |
+| [admin-web](libraries/admin-web) | Authenticate users, handle forms and call a directory | `AdminController`, `DirectoryClient`, `HttpDirectoryClient`, `AdminPage` |
+| [tracking-service](services/tracking-service) | Validate registrations, handle retries and publish punches | `RegisterPresenceUseCase`, `SubmitWebPunch`, `ActiveMqEventPublisher` |
+| [storer](services/storer) | Consume queued records and recover after storage failures | `RecoveringPunchStore`, `StorerConfiguration` |
+| [punch-archive](libraries/punch-archive) | Read and append ordered daily files | `JsonlPunchStore`, `JsonlPunchReader` |
+| [attendance-service](services/attendance-service) | Version schedules, evaluate punches and calculate totals | `ScheduleCatalog`, `AssignmentCatalog`, `EvaluatePunch`, `SummarizeWorkday` |
+| [attendance-web](apps/attendance-web) | Serve HTML, CSS and JavaScript and forward protected requests | `AttendanceWebServer`, `HttpJsonClient`, `PunchSubmission` |
 
 ### Ports and adapters
 
@@ -680,7 +692,7 @@ preserves the form fields and shows the directory's response.
 
 ### Browser updates
 
-[AttendanceNotifications](attendance-web/src/main/resources/attendance-web/attendance-notifications.js)
+[AttendanceNotifications](apps/attendance-web/src/main/resources/attendance-web/attendance-notifications.js)
 announces each accepted ID once. One subscriber refreshes the selected employee's
 presence and another updates recent punches. The page releases both subscriptions
 on page exit. Java decides whether a punch is accepted. JavaScript handles form
@@ -987,7 +999,7 @@ A malformed complete line stops recovery and reports its file and line.
 After building the storer, read an existing data lake by passing its root.
 
 ```powershell
-java -jar storer/target/storer-1.0-SNAPSHOT-app.jar --read datalake
+java -jar services/storer/target/storer-1.0-SNAPSHOT-app.jar --read datalake
 ```
 
 The command merges entries and exits in `storedSequence` order and prints
@@ -1047,8 +1059,8 @@ or nonexistent boundary during a clock change raises an error.
 Run the schedule examples for a date in the Canary Islands.
 
 ```powershell
-mvn -pl attendance-service -am package
-java -jar attendance-service/target/attendance-service-1.0-SNAPSHOT.jar 2026-12-14
+mvn -pl services/attendance-service -am package
+java -jar services/attendance-service/target/attendance-service-1.0-SNAPSHOT.jar 2026-12-14
 ```
 
 The command prints the scheduled intervals in UTC with their lengths.
@@ -1081,14 +1093,14 @@ Configure employee assignments before importing punches. From the repository
 root, run one scan of the data lake with this command.
 
 ```powershell
-java -jar attendance-service/target/attendance-service-1.0-SNAPSHOT.jar import attendance-service/data/schedules.sqlite datalake
+java -jar services/attendance-service/target/attendance-service-1.0-SNAPSHOT.jar import services/attendance-service/data/schedules.sqlite datalake
 ```
 
 For regular imports while the schedule API is running, append the data lake
 path to the existing server arguments.
 
 ```powershell
-java -jar attendance-service/target/attendance-service-1.0-SNAPSHOT.jar serve 8086 attendance-service/data/schedules.sqlite datalake
+java -jar services/attendance-service/target/attendance-service-1.0-SNAPSHOT.jar serve 8086 services/attendance-service/data/schedules.sqlite datalake
 ```
 
 The importer reads complete JSONL records in storage sequence order. A gap
@@ -1103,7 +1115,7 @@ data lake with that database.
 After importing punches, query a local work date using the same database.
 
 ```powershell
-java -jar attendance-service/target/attendance-service-1.0-SNAPSHOT.jar summary attendance-service/data/schedules.sqlite 2026-12-14
+java -jar services/attendance-service/target/attendance-service-1.0-SNAPSHOT.jar summary services/attendance-service/data/schedules.sqlite 2026-12-14
 ```
 
 The command calculates the summary on demand from a read-only SQLite snapshot.
@@ -1134,16 +1146,16 @@ helping a guest. The supervisor can record that reason in **History**.
 The employee still worked 465 of the scheduled 480 minutes if they left at 16:00.
 
 1. The history response identifies each finding with a stable ID.
-2. [JustifyIncidence](attendance-service/src/main/java/software/ulpgc/attendance/decision/application/usecases/JustifyIncidence.java)
+2. [JustifyIncidence](services/attendance-service/src/main/java/software/ulpgc/attendance/decision/application/usecases/JustifyIncidence.java)
    checks that the finding exists on the assigned workday.
-3. [SqliteJustifications](attendance-service/src/main/java/software/ulpgc/attendance/schedule/infrastructure/adapters/output/SqliteJustifications.java)
+3. [SqliteJustifications](services/attendance-service/src/main/java/software/ulpgc/attendance/schedule/infrastructure/adapters/output/SqliteJustifications.java)
    stores the request ID, reason, actor and UTC time. Retrying an identical request
    returns the saved record. Reusing the request ID with changed content causes a conflict.
 4. Reopening the dialog shows the recorded reasons alongside the original incident.
    With the shared attendance token, the recorded actor is `attendance-admin`.
 
 The application separates the audit trail from the calculation in
-[SummarizeWorkday](attendance-service/src/main/java/software/ulpgc/attendance/decision/application/usecases/SummarizeWorkday.java).
+[SummarizeWorkday](services/attendance-service/src/main/java/software/ulpgc/attendance/decision/application/usecases/SummarizeWorkday.java).
 A supervisor can explain a finding while preserving the evidence used to calculate it.
 
 ## Hotel demo
@@ -1162,15 +1174,15 @@ classpath separator in place of `;`.
 
 ```powershell
 mvn -B package
-$demoClasspath = 'attendance-service/target/attendance-service-1.0-SNAPSHOT.jar;employee-service/target/employee-service-1.0-SNAPSHOT-app.jar;building-service/target/building-service-1.0-SNAPSHOT-app.jar'
+$demoClasspath = 'services/attendance-service/target/attendance-service-1.0-SNAPSHOT.jar;services/employee-service/target/employee-service-1.0-SNAPSHOT-app.jar;services/building-service/target/building-service-1.0-SNAPSHOT-app.jar'
 java --enable-native-access=ALL-UNNAMED -cp $demoClasspath scripts/AttendanceDemo.java historical target/demo-history
 ```
 
 Import the eight archived punches and print the workday summary.
 
 ```powershell
-java --enable-native-access=ALL-UNNAMED -jar attendance-service/target/attendance-service-1.0-SNAPSHOT.jar import target/demo-history/schedules.sqlite target/demo-history/datalake
-java --enable-native-access=ALL-UNNAMED -jar attendance-service/target/attendance-service-1.0-SNAPSHOT.jar summary target/demo-history/schedules.sqlite 2026-12-14
+java --enable-native-access=ALL-UNNAMED -jar services/attendance-service/target/attendance-service-1.0-SNAPSHOT.jar import target/demo-history/schedules.sqlite target/demo-history/datalake
+java --enable-native-access=ALL-UNNAMED -jar services/attendance-service/target/attendance-service-1.0-SNAPSHOT.jar summary target/demo-history/schedules.sqlite 2026-12-14
 ```
 
 | Employee | Schedule | Expected | Worked | Deviation |
@@ -1192,7 +1204,7 @@ In the first window, choose a local API token and start the attendance service.
 
 ```powershell
 $env:ATTENDANCE_ADMIN_TOKEN = Read-Host -MaskInput 'Attendance API token'
-java --enable-native-access=ALL-UNNAMED -jar attendance-service/target/attendance-service-1.0-SNAPSHOT.jar serve 8086 target/demo-history/schedules.sqlite target/demo-history/datalake
+java --enable-native-access=ALL-UNNAMED -jar services/attendance-service/target/attendance-service-1.0-SNAPSHOT.jar serve 8086 target/demo-history/schedules.sqlite target/demo-history/datalake
 ```
 
 In the second window, enter the same API token and choose a web password.
@@ -1200,7 +1212,7 @@ In the second window, enter the same API token and choose a web password.
 ```powershell
 $env:ATTENDANCE_ADMIN_TOKEN = Read-Host -MaskInput 'Same attendance API token'
 $env:ATTENDANCE_ADMIN_WEB_PASSWORD = Read-Host -MaskInput 'Web password for admin'
-java -jar attendance-web/target/attendance-web-1.0-SNAPSHOT.jar http://127.0.0.1:8086 8087
+java -jar apps/attendance-web/target/attendance-web-1.0-SNAPSHOT.jar http://127.0.0.1:8086 8087
 ```
 
 Sign in as `admin` at [History](http://127.0.0.1:8087/history). Set both dates
@@ -1219,7 +1231,7 @@ commands once from the repository root in PowerShell.
 
 ```powershell
 mvn -B package
-$demoClasspath = 'attendance-service/target/attendance-service-1.0-SNAPSHOT.jar;employee-service/target/employee-service-1.0-SNAPSHOT-app.jar;building-service/target/building-service-1.0-SNAPSHOT-app.jar'
+$demoClasspath = 'services/attendance-service/target/attendance-service-1.0-SNAPSHOT.jar;services/employee-service/target/employee-service-1.0-SNAPSHOT-app.jar;services/building-service/target/building-service-1.0-SNAPSHOT-app.jar'
 java --enable-native-access=ALL-UNNAMED -cp $demoClasspath scripts/AttendanceDemo.java live target/demo-live
 docker compose up -d --wait broker
 ```
@@ -1263,7 +1275,7 @@ pushes and pull requests to `master`. Run the Maven build before using the scrip
 | --- | --- | --- |
 | Java modules | `mvn clean verify` | Domain rules, HTTP contracts, persistence and recovery |
 | Fixture generator | `java --enable-native-access=ALL-UNNAMED -cp $demoClasspath scripts/AttendanceDemoSmoke.java` | Eight repeatable punches, assignment dates, daily totals and safe retries |
-| Broker pipeline | `java -cp storer/target/storer-1.0-SNAPSHOT-app.jar scripts/AttendancePipelineSmoke.java` | Real message delivery, restart and presence |
+| Broker pipeline | `java -cp services/storer/target/storer-1.0-SNAPSHOT-app.jar scripts/AttendancePipelineSmoke.java` | Real message delivery, restart and presence |
 | Full deployment on Linux | `bash scripts/ComposeSmoke.sh` | Authentication, saved records, Consul withdrawal and Nginx recovery |
 
 Use the [demo classpath](#replay-14-december-2026) in PowerShell. The last two
