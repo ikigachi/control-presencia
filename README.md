@@ -6,16 +6,11 @@
 </p>
 
 <p align="center">
-  <kbd>Java 27</kbd>
-  <kbd>Maven 3.9.16</kbd>
-  <kbd>Javalin 7.2.4</kbd>
-  <kbd>Gson 2.15.0</kbd>
-  <kbd>SQLite JDBC 3.54.1.0</kbd>
-  <br>
-  <kbd>ActiveMQ Classic 6.4.0</kbd>
-  <kbd>Consul 1.22.7</kbd>
-  <kbd>NGINX 1.28-alpine</kbd>
-  <kbd>Docker Compose 5.6.0</kbd>
+  <img alt="Java 27" src="https://img.shields.io/badge/Java-27-F89820.svg?style=flat-square">
+  <img alt="Maven 3.9.16" src="https://img.shields.io/badge/Maven-3.9.16-C71A36.svg?style=flat-square">
+  <img alt="Javalin 7.2.4" src="https://img.shields.io/badge/Javalin-7.2.4-1769AA?style=flat-square">
+  <img alt="Consul 1.22.7" src="https://img.shields.io/badge/Consul-1.22.7-6942A8.svg?style=flat-square">
+  <img alt="Docker Compose 5.6.0" src="https://img.shields.io/badge/Docker_Compose-5.6.0-176CB3.svg?style=flat-square">
 </p>
 
 <p align="center">
