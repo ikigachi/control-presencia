@@ -110,7 +110,7 @@ class AttendanceWebTest {
     }
 
     @Test
-    void protectsThePageAndServesTheBundledDesignWithoutCredentials() throws Exception {
+    void protectsThePageAndServesTheDesignWithoutExposingServiceCredentials() throws Exception {
         assertEquals(401, send(request("/schedules", false).GET().build()).statusCode());
         assertEquals(401, send(request("/api/schedules", false).GET().build()).statusCode());
         var page = send(request("/schedules", true).GET().build());
@@ -121,6 +121,47 @@ class AttendanceWebTest {
         var image = http.send(request("/mediterranean-hotel.webp", true).GET().build(), HttpResponse.BodyHandlers.ofByteArray());
         assertEquals("image/webp", image.headers().firstValue("Content-Type").orElseThrow());
         assertTrue(image.body().length > 0);
+        assertEquals(0, forwarded.get());
+    }
+
+    @Test
+    void servesOnlyPublishedResourcesAndOnlyWithGet() throws Exception {
+        assertEquals(401, send(request("/web.js", false).GET().build()).statusCode());
+        assertEquals(send(request("/schedules", true).GET().build()).body(),
+                send(request("/", true).GET().build()).body());
+        for (String file : new String[]{"schedules", "assignments", "punches", "punch-submission",
+                "attendance-notifications", "web", "history"}) {
+            var script = send(request("/" + file + ".js", true).GET().build());
+            assertEquals(200, script.statusCode(), file);
+            assertEquals("text/javascript; charset=UTF-8", script.headers().firstValue("Content-Type").orElseThrow());
+        }
+        assertEquals(404, send(request("/index.html", true).GET().build()).statusCode());
+        assertEquals(404, send(request("/missing.js", true).GET().build()).statusCode());
+        var refused = postAt("/clock", "{}");
+        assertEquals(405, refused.statusCode());
+        assertEquals("GET", refused.headers().firstValue("Allow").orElseThrow());
+        assertEquals(0, forwarded.get());
+    }
+
+    @Test
+    void checksTheBodySizeLimitForEachServiceBeforeForwarding() throws Exception {
+        String punch = "{\"type\":\"in\"}";
+        String padded = punch + " ".repeat(4096 - punch.length());
+        assertEquals(202, postAt("/api/punches", padded).statusCode());
+        assertEquals(413, postAt("/api/punches", padded + " ").statusCode());
+        assertEquals(201, postAt("/api/schedules", padded + " ").statusCode());
+        assertEquals(2, forwarded.get());
+    }
+
+    @Test
+    void reportsAllowedApiMethodsWithoutContactingServices() throws Exception {
+        var punches = send(request("/api/punches", true).GET().build());
+        assertEquals(405, punches.statusCode());
+        assertEquals("POST", punches.headers().firstValue("Allow").orElseThrow());
+        var schedules = send(request("/api/schedules", true).DELETE().build());
+        assertEquals(405, schedules.statusCode());
+        assertEquals("GET, POST", schedules.headers().firstValue("Allow").orElseThrow());
+        assertEquals(404, send(request("/api/unknown", true).GET().build()).statusCode());
         assertEquals(0, forwarded.get());
     }
 
@@ -155,7 +196,9 @@ class AttendanceWebTest {
     void forwardsOnlyTheAssignmentOperationsAndUsesTheConfiguredDirectoryCredentials() throws Exception {
         assertEquals(200, send(request("/api/employees", true).GET().build()).statusCode());
         assertEquals("Bearer " + DIRECTORY_TOKEN, authorization.get());
-        assertEquals(503, send(request("/api/buildings", true).GET().build()).statusCode());
+        var unavailable = send(request("/api/buildings", true).GET().build());
+        assertEquals(503, unavailable.statusCode());
+        assertTrue(unavailable.body().contains("ATTENDANCE_BUILDING_API_TOKEN"));
         assertEquals(405, postAt("/api/employees", "{\"id\":\"unwanted\"}").statusCode());
         assertEquals(404, send(request(ASSIGNMENT, true).GET().build()).statusCode());
         assertEquals(404, send(request("/api/assignments/other/exceptions", true).GET().build()).statusCode());
